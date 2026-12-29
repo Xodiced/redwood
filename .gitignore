@@ -1,0 +1,14 @@
+# Settings and keys
+*.env
+.env*
+
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# Leftovers
+*.log
+*.tmp
+.DS_Store

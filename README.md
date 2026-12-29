@@ -1,0 +1,45 @@
+# Codename Redwood
+
+**This is a private Discord bot for a private server.** It is built for one
+group of friends and runs only in their server. It isn't offered for public
+use: there is no invite link and no support for running it elsewhere.
+
+Redwood is written in Python with discord.py. It runs on FreeBSD as the
+`redwood` service. Every command works as `?command` and `/command`, and
+`?help` lists them all by category: games, people, utilities and settings.
+
+## Install or update on FreeBSD
+
+Run these as root from a copy of this repository. They assume the `redwood`
+user and the Python environment in `/usr/local/redwood/venv` already exist.
+
+```sh
+install -m 644 *.py requirements.txt /usr/local/redwood/
+install -m 555 redwood.rc /usr/local/etc/rc.d/redwood
+/usr/local/redwood/venv/bin/pip install -r /usr/local/redwood/requirements.txt
+service redwood restart
+```
+
+This replaces the installed files, so save any edits made on the server first.
+
+For a first install, also run these before starting it, and fill in the keys:
+
+```sh
+install -m 600 redwood.env.example /usr/local/etc/redwood.env
+sysrc redwood_enable=YES
+```
+
+## Settings
+
+Keys and settings live in `/usr/local/etc/redwood.env`. See
+`redwood.env.example` for the list. **Never commit the real file.**
+`DISCORD_TOKEN` and `DISCORD_GUILD_ID` are required. Features without their
+key are switched off.
+
+The log is `/var/log/redwood.log`, and saved data is in `/var/db/redwood`.
+
+## Adding a command
+
+Give it its own file where practical, then add it to `COMMANDS` in `bot.py`
+with its usage and category. That entry also creates the slash command and
+puts it in `?help`.

@@ -1,0 +1,349 @@
+"""Slash versions of the "?" commands.
+
+build() makes one for every entry in bot.COMMANDS. Each runs the same code as
+its "?" version, by passing it a Request, which stands in for a chat message.
+"""
+
+import re
+from types import SimpleNamespace
+from typing import Literal, Optional
+
+import discord
+from discord import app_commands
+
+from helpmenu import CATEGORIES as HELP_CATEGORIES
+from trivia import CATEGORIES
+
+Topic = app_commands.Range[str, 1, 200]
+Prompt = app_commands.Range[str, 1, 1000]
+Category = Literal[tuple(sorted(CATEGORIES))]
+HelpCategory = Literal[tuple(HELP_CATEGORIES)]
+
+
+class Request:
+    """A slash command dressed up as a message, so existing code can use it."""
+
+    reference = None
+    type = discord.MessageType.default
+
+    def __init__(self, interaction: discord.Interaction, people: list[discord.Member]):
+        self.interaction = interaction
+        self.author = interaction.user
+        self.channel = interaction.channel
+        self.guild = interaction.guild
+        self.mentions = people
+        self.replied = False
+        self.typed = ""  # the command, as someone would type it
+
+    async def reply(self, content: str | None = None, *, mention_author=None, view=None, **extras):
+        """Answer the command. Works like Message.reply()."""
+        self.replied = True
+        if content is not None:
+            extras["content"] = content
+        if view is not None:
+            extras["view"] = view
+        sent = await self.interaction.followup.send(wait=True, **extras)
+        self.interaction.client.remember_command(sent.id, self.typed)
+        return sent
+
+
+async def run(
+    interaction: discord.Interaction, action: str, rest: str = "",
+    *people: discord.Member | None,
+) -> None:
+    """Run a command as if it had been typed in chat, mentioning `people`."""
+    bot = interaction.client
+    request = Request(interaction, [person for person in people if person])
+    problem = None
+    if interaction.guild is None or interaction.channel is None:
+        problem = "That only works in a server channel."
+    elif not request.channel.permissions_for(request.guild.me).send_messages:
+        problem = "I'm not allowed to talk in this channel."
+    elif bot.quip_limit.get_bucket(request).get_tokens() < 1:
+        # The "?" version stays silent here, but a slash command must answer.
+        problem = "Slow down! Try again in a few seconds."
+    if problem:
+        await interaction.response.send_message(problem, ephemeral=True)
+        return
+
+    # Discord wants an answer within 3 seconds, so say "thinking" first.
+    await interaction.response.defer()
+    names = {i: await name_of(request.guild, int(i)) for i in re.findall(r"<@!?(\d+)>", rest)}
+    clean = re.sub(r"<@!?(\d+)>", lambda m: names[m[1]], rest)
+    shown = " ".join(f"@{person.display_name}" for person in request.mentions)
+    request.typed = " ".join(f"/{action} {shown} {clean}".split())
+    rest = " ".join([*(f"<@{person.id}>" for person in request.mentions), rest])
+    try:
+        await bot.run_command(request, action, rest.strip(), clean.strip())
+    finally:
+        if not request.replied:
+            # Games post their own message, so clear the "thinking" one.
+            try:
+                await interaction.delete_original_response()
+            except discord.HTTPException:
+                pass
+
+
+async def name_of(guild: discord.Guild, user_id: int) -> str:
+    """Turn a mention typed into a text box into a name."""
+    try:
+        member = guild.get_member(user_id) or await guild.fetch_member(user_id)
+    except discord.HTTPException:
+        return "someone"
+    return f"@{member.display_name}"
+
+
+# How each kind of command is filled in. The kind is the third part of an entry
+# in bot.COMMANDS. Every function returns the callback for one command.
+
+def nothing(action: str):
+    async def callback(interaction: discord.Interaction) -> None:
+        await run(interaction, action)
+
+    return callback
+
+
+def person_and_detail(action: str):
+    @app_commands.describe(person="Who to pick", detail="Anything to work in, if you like")
+    async def callback(
+        interaction: discord.Interaction, person: discord.Member,
+        detail: Optional[Topic] = None,
+    ) -> None:
+        await run(interaction, action, detail or "", person)
+
+    return callback
+
+
+def person(action: str):
+    @app_commands.describe(person="Who to pick")
+    async def callback(interaction: discord.Interaction, person: discord.Member) -> None:
+        await run(interaction, action, "", person)
+
+    return callback
+
+
+def text(action: str):
+    @app_commands.describe(text="What or where")
+    async def callback(interaction: discord.Interaction, text: Prompt) -> None:
+        await run(interaction, action, text)
+
+    return callback
+
+
+def host(action: str):
+    @app_commands.describe(host="A domain or IP address, like example.com")
+    async def callback(
+        interaction: discord.Interaction, host: app_commands.Range[str, 1, 300]
+    ) -> None:
+        await run(interaction, action, host)
+
+    return callback
+
+
+def topic(action: str):
+    @app_commands.describe(topic="What it should be about, if you like")
+    async def callback(
+        interaction: discord.Interaction, topic: Optional[Topic] = None
+    ) -> None:
+        await run(interaction, action, topic or "")
+
+    return callback
+
+
+def category(action: str):
+    @app_commands.describe(category="Leave it out for anything")
+    async def callback(
+        interaction: discord.Interaction, category: Optional[Category] = None
+    ) -> None:
+        await run(interaction, action, category or "")
+
+    return callback
+
+
+def help_topic(action: str):
+    @app_commands.describe(category="Go straight to one part of the menu")
+    async def callback(
+        interaction: discord.Interaction, category: Optional[HelpCategory] = None
+    ) -> None:
+        await run(interaction, action, category or "")
+
+    return callback
+
+
+def opponent(action: str):
+    @app_commands.describe(
+        person="Who to play. Leave it out to play Redwood", option="End the running game"
+    )
+    async def callback(
+        interaction: discord.Interaction, person: Optional[discord.Member] = None,
+        option: Optional[Literal["stop"]] = None,
+    ) -> None:
+        if option:
+            await run(interaction, action, option)
+        else:
+            await run(interaction, action, "", person)
+
+    return callback
+
+
+def quit_or_stop(action: str):
+    @app_commands.describe(option="Leave or end the running game")
+    async def callback(
+        interaction: discord.Interaction, option: Optional[Literal["quit", "stop"]] = None
+    ) -> None:
+        await run(interaction, action, option or "")
+
+    return callback
+
+
+def battleship_move(action: str):
+    @app_commands.describe(
+        fire="A square to fire at, like b7", person="Who to challenge. Leave it out to play Redwood",
+        option="Anything else",
+    )
+    async def callback(
+        interaction: discord.Interaction, fire: Optional[app_commands.Range[str, 2, 5]] = None,
+        person: Optional[discord.Member] = None,
+        option: Optional[Literal["rules", "skip", "quit", "stop"]] = None,
+    ) -> None:
+        await run(interaction, action, option or fire or "", person)
+
+    return callback
+
+
+def risk_move(action: str):
+    @app_commands.describe(
+        move="What to do. Leave it out to see the map or start a game",
+        details="Where, and how many: brazil 3, or india from china",
+    )
+    async def callback(
+        interaction: discord.Interaction,
+        move: Optional[Literal[
+            "place", "attack", "move", "end", "land", "cards", "trade", "map", "rules",
+            "join", "bot", "start", "skip", "quit", "stop",
+        ]] = None,
+        details: Optional[app_commands.Range[str, 1, 100]] = None,
+    ) -> None:
+        await run(interaction, action, f"{move or ''} {details or ''}".strip())
+
+    return callback
+
+
+def monopoly_move(action: str):
+    @app_commands.describe(
+        move="What to do. Leave it out to see the board or start a game",
+        details="What and how much: maple 2, or maple, 50 for honey hill",
+        person="Who to trade with",
+    )
+    async def callback(
+        interaction: discord.Interaction,
+        move: Optional[Literal[
+            "roll", "buy", "auction", "bid", "pass", "build", "sell", "mortgage", "redeem", "trade",
+            "accept", "decline", "assets", "look", "map", "rules", "join", "bot", "start", "skip",
+            "quit", "stop",
+        ]] = None,
+        details: Optional[app_commands.Range[str, 1, 200]] = None,
+        person: Optional[discord.Member] = None,
+    ) -> None:
+        await run(interaction, action, f"{move or ''} {details or ''}".strip(), person)
+
+    return callback
+
+
+def stop_only(action: str):
+    @app_commands.describe(option="End the running game")
+    async def callback(
+        interaction: discord.Interaction, option: Optional[Literal["stop"]] = None
+    ) -> None:
+        await run(interaction, action, option or "")
+
+    return callback
+
+
+def fighters(action: str):
+    @app_commands.describe(
+        person="Name only them to fight them yourself", second="Fights the first person",
+        third="With 4 people, the first two fight the last two",
+        fourth="With 4 people, the first two fight the last two",
+    )
+    async def callback(
+        interaction: discord.Interaction, person: discord.Member,
+        second: Optional[discord.Member] = None, third: Optional[discord.Member] = None,
+        fourth: Optional[discord.Member] = None,
+    ) -> None:
+        await run(interaction, action, "", person, second, third, fourth)
+
+    return callback
+
+
+def two_people(action: str):
+    @app_commands.describe(person="Who to pick", other="Who with. Leave it out for yourself")
+    async def callback(
+        interaction: discord.Interaction, person: discord.Member,
+        other: Optional[discord.Member] = None,
+    ) -> None:
+        await run(interaction, action, "", person, other)
+
+    return callback
+
+
+def text_and_language(action: str):
+    @app_commands.describe(
+        text="What to translate", language="Translate it into this. Leave it out for English"
+    )
+    async def callback(
+        interaction: discord.Interaction, text: Prompt,
+        language: Optional[app_commands.Range[str, 1, 40]] = None,
+    ) -> None:
+        await run(interaction, action, f"{language or 'English'}: {text}")
+
+    return callback
+
+
+def heads_or_tails(action: str):
+    @app_commands.describe(call="Call it before it lands, if you like")
+    async def callback(
+        interaction: discord.Interaction, call: Optional[Literal["heads", "tails"]] = None
+    ) -> None:
+        await run(interaction, action, call or "")
+
+    return callback
+
+
+def on_or_off(action: str):
+    @app_commands.describe(setting="off: leave me alone. on: roast me again")
+    async def callback(
+        interaction: discord.Interaction, setting: Literal["on", "off"]
+    ) -> None:
+        # Private, and never limited, so nobody is stuck being roasted.
+        reply = interaction.client.set_roasts(interaction.user.id, setting)
+        await interaction.response.send_message(reply, ephemeral=True)
+
+    return callback
+
+
+KINDS = SimpleNamespace(
+    nothing=nothing, person_and_detail=person_and_detail, person=person, text=text,
+    topic=topic, category=category, opponent=opponent, quit_or_stop=quit_or_stop,
+    stop_only=stop_only, on_or_off=on_or_off, heads_or_tails=heads_or_tails,
+    text_and_language=text_and_language, two_people=two_people,
+    fighters=fighters, help_topic=help_topic, risk_move=risk_move,
+    monopoly_move=monopoly_move, battleship_move=battleship_move, host=host,
+)
+
+
+def describe(does: str) -> str:
+    """Shorten a ?help description for Discord's menu, dropping "?" examples."""
+    short = does.split("`")[0].strip()
+    short = re.sub(r",? like$", "", short).rstrip(".")
+    if len(short) > 100:  # keep whole sentences if possible
+        short = short[:100].rpartition(". ")[0] or short[:100]
+    return short
+
+
+def build(commands: dict[str, tuple]) -> list[app_commands.Command]:
+    """Make a slash command for every "?" command."""
+    return [
+        app_commands.Command(name=name, description=describe(does), callback=kind(name))
+        for name, (_, does, kind, _) in commands.items()
+    ]

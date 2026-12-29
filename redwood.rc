@@ -1,0 +1,63 @@
+#!/bin/sh
+
+# PROVIDE: redwood
+# REQUIRE: LOGIN NETWORKING
+# KEYWORD: shutdown
+#
+# Install as /usr/local/etc/rc.d/redwood, then: sysrc redwood_enable=YES
+
+. /etc/rc.subr
+
+name="redwood"
+rcvar="redwood_enable"
+desc="Codename Redwood Discord bot"
+
+load_rc_config $name
+
+: ${redwood_enable:="NO"}
+: ${redwood_dir:="/usr/local/redwood"}
+: ${redwood_env_file:="/usr/local/etc/redwood.env"}
+: ${redwood_log:="/var/log/redwood.log"}
+# Where the bot saves roast opt-outs, daily limits and the word of the day.
+: ${redwood_data:="/var/db/redwood"}
+# Not called redwood_user: rc.subr would then also run daemon(8) itself as
+# that user, which could not write the pid file or the log.
+: ${redwood_runas:="redwood"}
+
+pidfile="/var/run/${name}.pid"
+required_files="${redwood_env_file} ${redwood_dir}/bot.py"
+
+# daemon(8) drops to the redwood user, logs output, and restarts the bot
+# 30 seconds after a crash.
+command="/usr/sbin/daemon"
+command_args="-f -H -R 30 -P ${pidfile} -o ${redwood_log} -t ${name} -u ${redwood_runas} ${redwood_dir}/venv/bin/python ${redwood_dir}/bot.py"
+
+start_precmd="redwood_prestart"
+stop_precmd="redwood_prestop"
+
+# What was asked for: stop, restart, or faststop when the whole server is
+# shutting down. Saved here because a restart runs "stop" and then "start".
+redwood_request="$1"
+redwood_reason="/var/run/${name}.reason"
+
+redwood_prestart()
+{
+	# Make sure the bot can save things. It still runs if this fails.
+	install -d -o "${redwood_runas}" -g "${redwood_runas}" -m 750 "${redwood_data}" ||
+	    warn "could not prepare ${redwood_data}, so the bot can't save anything"
+	rm -f "${redwood_reason}"
+	return 0
+}
+
+redwood_prestop()
+{
+	# Tell the bot why it's stopping, so it can say so in Discord.
+	case "${redwood_request}" in
+	*restart)	echo "restarting" ;;
+	faststop)	echo "shutting down" ;;
+	*)		echo "stopping" ;;
+	esac > "${redwood_reason}" && chmod 644 "${redwood_reason}"
+	return 0
+}
+
+run_rc_command "$1"
