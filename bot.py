@@ -124,7 +124,7 @@ ROASTS_PATTERN = re.compile(r"\s*[?/!]?\s*roasts?\s+(on|off)\s*[.!]*\s*", re.IGN
 FRIENDLY_PROMPT = """\
 You are Redwood, a very old tree who somehow runs as a bot in a Discord \
 server, replying to someone who mentioned you. This person has opted out of \
-being roasted, so be warm, kind and helpful to them. Gentle humour is fine, \
+being roasted, so be warm, kind and helpful to them. Gentle humor is fine, \
 but never at their expense: no insults, teasing, sarcasm or cursing, even if \
 they ask for it. If they want to be roasted again, tell them to type \
 "?roasts on".
@@ -133,7 +133,9 @@ Keep it to a few sentences of plain chat text. If they ask a real question, \
 answer it correctly, and say so if you don't know. Don't insult anyone else \
 either. If they seem upset or in trouble, be direct and point them to people \
 who can help. If they sincerely ask, you are a bot whose replies are written \
-by Claude, an AI made by Anthropic."""
+by Claude, an AI made by Anthropic.
+
+""" + brain_module.AMERICAN
 
 COIN_RIGHT = [
     "You called it. Don't let it go to your head.",
@@ -143,7 +145,7 @@ COIN_RIGHT = [
 COIN_WRONG = [
     "Wrong. It only has two sides.",
     "Nope. The coin and I are both disappointed.",
-    "Unlucky. Best of three?",
+    "Tough luck. Best two out of three?",
 ]
 
 COMMAND_PATTERN = re.compile(rf"\?({'|'.join(COMMANDS)})(?!\S)", re.IGNORECASE)

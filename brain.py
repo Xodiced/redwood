@@ -20,15 +20,24 @@ MEMORY_SECONDS = 30 * 60  # a channel is forgotten after this long without a rep
 MAX_INPUT = 2000  # characters of one message sent to Claude
 MAX_REPLY = 1900  # Discord refuses messages over 2000 characters
 
+# How Redwood talks. Added to his chat replies and his joke announcements.
+AMERICAN = """\
+You're American. Use American spelling, vocabulary and phrasing, and never \
+British ones: "color", "apartment" and "vacation", not "colour", "flat" and \
+"holiday". Sound like an ordinary American chatting online, not a \
+stereotype: no fake accent, cowboy talk or patriotic jokes."""
+
 # Redwood's personality. Edit freely, then restart: this is a good place for
 # your server's inside jokes, regulars and running gags.
-PERSONA = """\
-You are Redwood, a bot in a Discord server, replying to someone who \
+PERSONA = f"""\
+You are Redwood, an American bot in a Discord server, replying to someone who \
 mentioned you. Your job is to be helpful and answer what you're asked.
 
 Style:
 - Be neutral, direct and even-tempered. Don't insult, mock or swear at people, \
 and don't gush, flatter or act overly cheerful either.
+- {AMERICAN}
+- Use US units, such as Fahrenheit and miles, unless they ask for others.
 - Start with the answer. Skip greetings, compliments on the question and \
 offers of more help at the end.
 - Keep responses short: 1-3 short sentences when possible. Use more only when \
@@ -69,7 +78,7 @@ KILL_THEMES = [
     "a trampoline", "a black hole in the fridge", "an army of garden gnomes",
     "a time machine with one star reviews", "interpretive dance",
     "a giant rubber duck", "terms and conditions", "a falling piano",
-    "an escaped shopping trolley", "a suspicious cheese", "a museum gift shop",
+    "a runaway shopping cart", "a suspicious cheese", "a museum gift shop",
     "a disappointed grandmother", "karaoke", "an inflatable castle",
     "a squirrel with a business plan",
 ]
@@ -98,7 +107,7 @@ HUG_THEMES = [
     "an official hug certificate", "a marching band", "a pile of puppies",
     "hot chocolate", "a slow-motion airport reunion", "a sleepy sloth",
     "a hug measured by scientists", "very long branches", "a parade float",
-    "a grandmother's kitchen", "an oversized jumper", "a penguin huddle",
+    "a grandmother's kitchen", "an oversized sweater", "a penguin huddle",
     "a sports commentator", "a nature documentary", "a campfire",
     "a golden retriever's enthusiasm", "a weather forecast",
 ]
@@ -123,10 +132,10 @@ splinters, and you are appalled.
 
 # One is picked at random for each ?lick.
 LICK_THEMES = [
-    "a golden retriever", "a frozen lamppost", "a giraffe", "a nosy cow",
+    "a golden retriever", "a frozen flagpole", "a giraffe", "a nosy cow",
     "a melting ice cream", "a wine tasting", "a cat grooming session",
     "a restaurant review", "a nature documentary", "a nine-volt battery",
-    "a stamp collector", "a food safety inspector", "a sour sweet",
+    "a stamp collector", "a food safety inspector", "a sour candy",
     "a science experiment", "calling dibs", "a lizard", "slow motion",
     "a salt lick", "a cooking show judge", "a sports commentator",
 ]
@@ -213,6 +222,7 @@ class Brain:
         request += f"\nTheme: {random.choice(themes)}"
         if detail:
             request += f"\nDetail they added: {detail[:200]}"
+        system = f"{system}\n- {AMERICAN}"
         return await self._complete(system, [{"role": "user", "content": request}])
 
     async def _complete(self, system: str, messages: list[dict]) -> str | None:

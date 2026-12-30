@@ -37,7 +37,7 @@ CATEGORIES = [
     (
         ["good bot", "love you", "awesome", "best bot", "nice job"],
         [
-            "Stop it, {name}, you'll make me autumn-coloured.",
+            "Stop it, {name}, you'll make me turn fall colors.",
             "I know. But do go on.",
             "Screenshotting this for my performance review.",
         ],
@@ -54,7 +54,7 @@ CATEGORIES = [
         ["hello", "hi", "hey", "yo", "sup", "good morning", "howdy"],
         [
             "Oh good, {name}'s here. Now it's a forest.",
-            "Hey {name}. I was in the middle of photosynthesising, but sure.",
+            "Hey {name}. I was in the middle of photosynthesizing, but sure.",
             "Hello! You've reached Redwood. Please leaf a message.",
             "Greetings, tiny fast-moving creature.",
         ],
@@ -63,7 +63,7 @@ CATEGORIES = [
 
 QUESTION = [
     "I've consulted my rings. The answer is 'ask someone else'.",
-    "Great question, {name}. Shame about who you asked.",
+    "Great question, {name}. Too bad about who you asked.",
     "Short answer: no. Long answer: nooooooooo.",
     "Yes. Wait, what was the question?",
     "Have you tried turning it off and planting it again?",
@@ -75,7 +75,7 @@ GENERAL = [
     "You rang, {name}?",
     "I'm a daemon, not a miracle worker.",
     "If a bot gets pinged in a forest and nobody's around, can I ignore it?",
-    "I was having a lovely idle loop until you showed up.",
+    "I was having a great idle loop until you showed up.",
     "Fascinating, {name}. I'm rooted to the spot.",
     "I'd turn over a new leaf, but I'm a conifer.",
     "Let me log that under 'things {name} says'. It's a big file.",
@@ -126,15 +126,15 @@ HUGS = [
 ]
 
 SELF_HUGS = [
-    "Come here, {name}. This one's from me. Mind the bark.",
+    "Come here, {name}. This one's from me. Watch out for the bark.",
     "{name} gets a hug from the whole forest.",
     "One hug for {name}, courtesy of a very old tree with very long branches.",
 ]
 
 LICKS = [
     "{sender} licks {name} like a golden retriever who just heard the front door.",
-    "{sender} licks {name}. Tasting notes: static electricity, crisps, mild regret.",
-    "{sender} licks {name} and gets stuck, like a tongue on a frozen lamppost.",
+    "{sender} licks {name}. Tasting notes: static electricity, potato chips, mild regret.",
+    "{sender} licks {name} and gets stuck, like a tongue on a frozen flagpole.",
     "{name} has been licked by {sender}. By playground law, {name} is now {sender}'s property.",
     "{sender} gives {name} one long, slow-motion giraffe lick. {name}'s hair will never recover.",
     "{sender} licks {name} and rates it two stars. Needs salt.",
