@@ -468,7 +468,7 @@ class HandView(discord.ui.View):
         if party.closed or party.phase != "play" or party.round != self.round:
             problem = "Too late for this round."
         elif player not in party.players:
-            problem = "You're not in this game any more."
+            problem = "You're not in this game anymore."
         elif player.id in party.played:
             problem = "You already played this round."
         if problem:
@@ -584,7 +584,7 @@ class LobbyView(discord.ui.View):
         if await self._host_only(interaction):
             self.stop()
             self.party.close()
-            await interaction.response.edit_message(content="🃏 Game cancelled.", view=None)
+            await interaction.response.edit_message(content="🃏 Game canceled.", view=None)
 
     async def on_timeout(self) -> None:
         if not self.party.started and not self.party.closed:

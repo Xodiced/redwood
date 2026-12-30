@@ -15,7 +15,7 @@ VERDICTS = [
           "Promising! One of you should probably text first.",
           "Strong sitcom couple energy."]),
     (45, ["Could go either way. Flip a coin: `?flipacoin`",
-          "Good friends who'd be awful flatmates.",
+          "Good friends who'd be awful roommates.",
           "It's not a yes. It's not a no. It's a shrug."]),
     (25, ["You'd argue about how to load a dishwasher until one of you left.",
           "I've seen better chemistry in a puddle.",

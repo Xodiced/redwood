@@ -88,7 +88,7 @@ class Match(connect4.Match):
     BOT_LOSES = [
         "I blinked. Trees blink very slowly.",
         "Enjoy it. That was a gift. 😤",
-        "Noughts and crosses is a stupid game anyway.",
+        "Tic-tac-toe is a stupid game anyway.",
     ]
     TAKEN = "That square is taken."
 

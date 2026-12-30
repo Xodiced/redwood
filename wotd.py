@@ -12,6 +12,8 @@ import random
 from datetime import date
 from pathlib import Path
 
+from brain import AMERICAN
+
 log = logging.getLogger("redwood.wotd")
 
 # Add your own as: word | part of speech | definition
@@ -45,7 +47,7 @@ cachinnate | verb | to laugh loudly
 callipygian | adjective | having well-shaped buttocks
 callow | adjective | young, inexperienced and immature
 cantankerous | adjective | bad-tempered and argumentative
-capricious | adjective | given to sudden changes of mood or behaviour
+capricious | adjective | given to sudden changes of mood or behavior
 catawampus | adjective | askew, crooked or out of line
 chthonic | adjective | relating to the underworld
 circumlocution | noun | using many words where few would do
@@ -59,7 +61,7 @@ crepuscular | adjective | relating to twilight, or active at that time
 cromulent | adjective | acceptable or adequate, used humorously
 cryptozoology | noun | the search for animals whose existence is unproven
 curmudgeon | noun | a bad-tempered, difficult person
-cynosure | noun | a person or thing that is the centre of attention
+cynosure | noun | a person or thing that is the center of attention
 defenestrate | verb | to throw someone or something out of a window
 deipnosophist | noun | a person skilled in dinner-table conversation
 deleterious | adjective | causing harm or damage
@@ -123,7 +125,7 @@ kerfuffle | noun | a commotion or fuss
 lachrymose | adjective | tearful, or inclined to weep
 laconic | adjective | using very few words
 lambent | adjective | glowing or flickering with a soft light
-legerdemain | noun | skilful trickery; sleight of hand
+legerdemain | noun | skillful trickery; sleight of hand
 limerence | noun | the state of being infatuated with someone
 logorrhea | noun | a tendency to talk far too much
 loquacious | adjective | tending to talk a great deal
@@ -171,7 +173,7 @@ pogonotrophy | noun | the growing of a beard
 poltroon | noun | an utter coward
 prestidigitation | noun | magic tricks performed with the hands
 pulchritudinous | adjective | beautiful
-punctilious | adjective | showing great attention to detail or correct behaviour
+punctilious | adjective | showing great attention to detail or correct behavior
 pusillanimous | adjective | lacking courage; timid
 quagmire | noun | an awkward or dangerous situation; also, soft boggy ground
 querulous | adjective | complaining in a petulant way
@@ -183,7 +185,7 @@ recalcitrant | adjective | stubbornly uncooperative
 recondite | adjective | little known; obscure
 redoubtable | adjective | formidable, especially as an opponent
 rodomontade | noun | boastful or inflated talk
-sagacious | adjective | wise and showing good judgement
+sagacious | adjective | wise and showing good judgment
 sanguine | adjective | optimistic, especially in a bad situation
 sardonic | adjective | grimly mocking or cynical
 scurrilous | adjective | making scandalous claims to damage someone's reputation
@@ -205,17 +207,17 @@ tergiversate | verb | to be evasive, or to switch sides
 tittynope | noun | a small quantity of something left over
 truculent | adjective | eager to argue or fight
 ultracrepidarian | noun | someone who gives opinions on things they know nothing about
-umbrageous | adjective | giving shade; also, quick to take offence
+umbrageous | adjective | giving shade; also, quick to take offense
 unctuous | adjective | excessively flattering in an oily, insincere way
 usufruct | noun | the right to use and profit from someone else's property without damaging it
 uxorious | adjective | having great or excessive fondness for one's wife
-vellichor | noun | the strange wistfulness of used bookshops
+vellichor | noun | the strange wistfulness of used bookstores
 velleity | noun | a wish too weak to lead to any action
 verisimilitude | noun | the appearance of being true or real
 vicissitude | noun | a change of circumstances, usually for the worse
 vituperate | verb | to blame or insult someone in strong language
 vociferous | adjective | expressing opinions loudly and forcefully
-widdershins | adverb | in an anticlockwise direction
+widdershins | adverb | in a counterclockwise direction
 xeric | adjective | relating to or adapted to a very dry environment
 yclept | adjective | by the name of; called
 zeugma | noun | a figure of speech where one word applies to two others in different senses
@@ -246,7 +248,9 @@ Keep the whole reply under 1,300 characters, or it will be cut off.
 
 Accuracy matters more than anything else. Stick to the definition given. If \
 an origin is uncertain or disputed, say so, and never invent a date, a source \
-or a story. Use an empty string for anything you aren't confident about."""
+or a story. Use an empty string for anything you aren't confident about.
+
+Give the usual American pronunciation. """ + AMERICAN
 
 TEXT_KEYS = ("pronunciation", "ipa", "origin", "usage", "fact", "redwood")
 LIST_KEYS = ("examples", "synonyms", "antonyms", "related")

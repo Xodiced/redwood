@@ -405,7 +405,7 @@ class BuzzView(GameView):
 
         def check(player: Player) -> str | None:
             if player.id in show.wrong:
-                return "You already had your go at this one."
+                return "You already had your shot at this one."
             return None if show.phase == "buzz" else "Too slow!"
 
         self.add("Buzz!", lambda player: player, check, emoji="🔔", style=discord.ButtonStyle.danger)
@@ -478,7 +478,7 @@ class LobbyView(discord.ui.View):
         if await self._host_only(interaction):
             self.stop()
             self.show.close()
-            await interaction.response.edit_message(content="🟦 Jeopardy cancelled.", view=None)
+            await interaction.response.edit_message(content="🟦 Jeopardy canceled.", view=None)
 
     async def on_timeout(self) -> None:
         if not self.show.started and not self.show.closed:

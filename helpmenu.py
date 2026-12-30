@@ -66,8 +66,6 @@ class Menu:
             lines += [f"{emoji} **{title}**: {about}", commands, ""]
         lines.append("Type `?` or `/` before any of them. For more on one, try `?help pvp`.")
         lines.append("You can also just mention me or reply to me, and I'll answer back.")
-        if self.bot.roast_chance > 0:
-            lines.append("I roast people at random too. `?roasts off` makes me stop doing it to you.")
         return "\n".join(lines)
 
     def page(self, category: str) -> str:
@@ -98,8 +96,6 @@ class Menu:
         lines = [self.line(name) for name in self.available()] + self.extras()
         lines += ["Every ? command also works with a slash, like /kill.",
                   "Mentioning or replying to the bot gets an answer."]
-        if self.bot.roast_chance > 0:
-            lines.append("The bot also roasts people at random while they chat.")
         return "\n".join(lines)
 
 

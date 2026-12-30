@@ -124,7 +124,7 @@ ROASTS_PATTERN = re.compile(r"\s*[?/!]?\s*roasts?\s+(on|off)\s*[.!]*\s*", re.IGN
 FRIENDLY_PROMPT = """\
 You are Redwood, a very old tree who somehow runs as a bot in a Discord \
 server, replying to someone who mentioned you. This person has opted out of \
-being roasted, so be warm, kind and helpful to them. Gentle humour is fine, \
+being roasted, so be warm, kind and helpful to them. Gentle humor is fine, \
 but never at their expense: no insults, teasing, sarcasm or cursing, even if \
 they ask for it. If they want to be roasted again, tell them to type \
 "?roasts on".
@@ -133,7 +133,9 @@ Keep it to a few sentences of plain chat text. If they ask a real question, \
 answer it correctly, and say so if you don't know. Don't insult anyone else \
 either. If they seem upset or in trouble, be direct and point them to people \
 who can help. If they sincerely ask, you are a bot whose replies are written \
-by Claude, an AI made by Anthropic."""
+by Claude, an AI made by Anthropic.
+
+""" + brain_module.AMERICAN
 
 COIN_RIGHT = [
     "You called it. Don't let it go to your head.",
@@ -143,7 +145,7 @@ COIN_RIGHT = [
 COIN_WRONG = [
     "Wrong. It only has two sides.",
     "Nope. The coin and I are both disappointed.",
-    "Unlucky. Best of three?",
+    "Tough luck. Best two out of three?",
 ]
 
 COMMAND_PATTERN = re.compile(rf"\?({'|'.join(COMMANDS)})(?!\S)", re.IGNORECASE)
@@ -153,7 +155,6 @@ class Redwood(commands.Bot):
     def __init__(
         self,
         guild_id: int,
-        roast_chance: float,
         brain: Brain | None = None,
         artist: Artist | None = None,
         news: News | None = None,
@@ -180,15 +181,11 @@ class Redwood(commands.Bot):
         self.filmer = filmer  # None: ?videogen is switched off
         self.news = news  # None: ?news is switched off
         self.images = images  # None: ?imagesearch is switched off
-        self.roast_chance = roast_chance  # percent of messages
-        # Seconds between random roasts in one channel. main() sets it.
-        self.roast_cooldown = 3 * 60.0
         self.status_channel: int | None = None  # where to say he's on or off. main() sets it
         self.announced = False  # whether he's said he's online
         self.stopping = False
         self.menu = helpmenu.Menu(self, COMMANDS)
         self.asked: dict[int, str] = {}  # his message ID -> the slash command it answers
-        self.last_roast: dict[int, float] = {}  # channel ID -> time
         self.no_roast = load_opt_outs()
         self.weather = Weather()
         self.locations = Locations(
@@ -308,9 +305,6 @@ class Redwood(commands.Bot):
         if board and await board.guess(message.content, display_name(message)):
             return
         if not self.is_mentioned(message):
-            if self.should_roast(message):
-                self.last_roast[message.channel.id] = time.monotonic()
-                await self.random_roast(message)
             return
         if self.quip_limit.get_bucket(message).update_rate_limit():
             return  # over the limit: stay quiet
@@ -424,19 +418,6 @@ class Redwood(commands.Bot):
             await self.say(message, None, embed=embed, view=view)
         else:
             await self.say(message, text, view=view)
-
-    async def random_roast(self, message: discord.Message) -> None:
-        text = message.clean_content.strip()
-        roast = None
-        if self.brain and text:  # pictures and stickers have no text
-            # No typing indicator: Claude may decide to stay out of it.
-            roast = await self.brain.roast_message(message.author.display_name, text)
-        if message.author.id in self.no_roast:
-            return  # they opted out while Claude was writing
-        if roast is None:
-            roast = quips.roast(display_name(message))
-        if roast:
-            await self.say(message, roast)
 
     async def ask_claude(self, message: discord.Message) -> str | None:
         text = message.clean_content.strip()
@@ -597,7 +578,7 @@ class Redwood(commands.Bot):
             picture = await painting.read() if painting else None
         except discord.HTTPException as error:  # before paying for anything
             log.warning("Could not read a picture to animate: %s", error)
-            await self.say(message, "I can't find that picture any more. Draw me a new one.")
+            await self.say(message, "I can't find that picture anymore. Draw me a new one.")
             return
         try:
             order = await self.filmer.start(message.author.id, prompt, picture)
@@ -1290,21 +1271,6 @@ class Redwood(commands.Bot):
         except discord.HTTPException as error:
             log.warning("Could not reply in #%s: %s", message.channel, error)
 
-    def should_roast(self, message: discord.Message) -> bool:
-        if message.guild is None or message.type not in (
-            discord.MessageType.default,
-            discord.MessageType.reply,
-        ):
-            return False  # DMs, and notices such as joins and pins
-        if message.author.id in self.no_roast:
-            return False
-        last = self.last_roast.get(message.channel.id)
-        if last is not None and time.monotonic() - last < self.roast_cooldown:
-            return False
-        if not message.channel.permissions_for(message.guild.me).send_messages:
-            return False
-        return random.random() * 100 < self.roast_chance
-
     def is_mentioned(self, message: discord.Message) -> bool:
         # mentions covers a typed @mention and a reply to the bot with the ping
         # left on, but not @everyone. Discord also gives the bot a role with the
@@ -1418,20 +1384,6 @@ def main() -> None:
     if not guild_id.isdecimal():
         sys.exit("DISCORD_GUILD_ID must be your server's numeric ID")
 
-    try:
-        roast_chance = float(os.environ.get("ROAST_CHANCE") or 10)
-    except ValueError:
-        roast_chance = -1
-    if not 0 <= roast_chance <= 100:
-        sys.exit("ROAST_CHANCE must be a percentage from 0 to 100")
-
-    try:
-        roast_minutes = float(os.environ.get("ROAST_COOLDOWN_MINUTES") or 3)
-    except ValueError:
-        roast_minutes = -1
-    if not 0 <= roast_minutes < float("inf"):
-        sys.exit("ROAST_COOLDOWN_MINUTES must be a number of minutes, 0 or more")
-
     api_key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
     model = os.environ.get("CLAUDE_MODEL", "").strip() or "claude-haiku-5-5"
     brain = Brain(api_key, model) if api_key else None
@@ -1478,8 +1430,7 @@ def main() -> None:
     else:
         print("BRAVE_API_KEY is not set: ?imagesearch is switched off", file=sys.stderr)
 
-    bot = Redwood(int(guild_id), roast_chance, brain, artist, news, images, filmer)
-    bot.roast_cooldown = roast_minutes * 60
+    bot = Redwood(int(guild_id), brain, artist, news, images, filmer)
     channel_id = os.environ.get("STATUS_CHANNEL_ID", "").strip()
     if channel_id and not channel_id.isdecimal():
         sys.exit("STATUS_CHANNEL_ID must be a channel's numeric ID")
