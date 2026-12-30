@@ -48,7 +48,7 @@ REMARKS = {
     "rain": ["Finally, a drink.", "Free shower. Some of you need it."],
     "hot": ["You're all going to melt, and I'm going to watch.", "Come stand in my shade. Pay rent."],
     "cold": ["Put a coat on, you bald little mammals.", "My sap is freezing. Lovely."],
-    "nice": ["Go outside. Touch grass. Not me.", "Perfectly decent weather, wasted on you lot."],
+    "nice": ["Go outside. Touch grass. Not me.", "Perfectly decent weather, wasted on all of you."],
 }
 
 

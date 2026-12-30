@@ -808,7 +808,7 @@ class Game:
             self.check_offer(offer)
         except MonopolyError as error:
             self.offer = None
-            raise MonopolyError(f"That trade can't happen any more. {error}")
+            raise MonopolyError(f"That trade can't happen anymore. {error}")
         self.offer = None
         a, b = offer["from"], offer["to"]
         for i in offer["give"]:

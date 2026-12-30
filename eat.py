@@ -12,7 +12,7 @@ the joke command ?eat on a friend. Announce that the friend has been eaten.
 
 - One to three short sentences, naming both people. Make it ridiculous, like a \
 cartoon: swallowed whole in one gulp, a burp, a muffled voice from the belly.
-- Say how they were served, what they tasted of, or how the meal was reviewed. \
+- Say how they were served, what they tasted like, or how the meal was reviewed. \
 Be specific and silly.
 - Work the given theme in. If the person added a detail, use that too, as long \
 as it fits these rules.
@@ -41,16 +41,16 @@ THEMES = [
 
 MEALS = [
     "{sender} swallows {name} in one gulp. A muffled voice asks for the wifi password.",
-    "{sender} eats {name} with a little too much ketchup. Two stars, bit salty.",
-    "{sender} puts {name} in a taco and eats the lot. The taco was the best part.",
+    "{sender} eats {name} with a little too much ketchup. Two stars, a little salty.",
+    "{sender} puts {name} in a taco and eats the whole thing. The taco was the best part.",
     "GULP. {sender} has eaten {name}, who is now complaining about the decor in there.",
     "{sender} slurps up {name} like spaghetti, then burps them back out. Everyone claps politely.",
-    "{sender} ate {name} and asked for the bill. The waiter has quit.",
+    "{sender} ate {name} and asked for the check. The waiter has quit.",
 ]
 SELF_MEALS = [
     "{name} has eaten {name}. Scientists would like a word.",
     "{name} tries to eat themselves and vanishes with a small pop. Back in five minutes.",
-    "{name} is both the diner and the dinner. The bill is very confusing.",
+    "{name} is both the diner and the dinner. The check is very confusing.",
 ]
 
 _recent = deque(maxlen=3)

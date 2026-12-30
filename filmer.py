@@ -140,7 +140,7 @@ class Filmer(Artist):
             self.day, self.used = today, {}
         mine = self.used.get(str(user_id), 0)
         if sum(self.used.values()) >= self.server_limit:
-            raise DrawError("The cinema is closed: no more videos until tomorrow.")
+            raise DrawError("The movie theater is closed: no more videos until tomorrow.")
         if mine >= self.person_limit:
             raise DrawError("You've used up your videos for today.")
         self.used[str(user_id)] = mine + 1

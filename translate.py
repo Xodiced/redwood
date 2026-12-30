@@ -28,6 +28,8 @@ add to it or comment on it.
 - "pronunciation": how to say the translation in Latin letters, only if it's \
 written in another script. Otherwise an empty string.
 - Write the language names in English.
+- When translating into English, use American spelling and phrasing, unless \
+another kind of English is asked for.
 - If the text is already in the target language, return it unchanged.
 - If there is nothing to translate, or no such language exists, make \
 "translation" an empty string.

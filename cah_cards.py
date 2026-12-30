@@ -35,13 +35,13 @@ What gets me out of bed in the morning with a hard-on?
 What keeps me awake at 3 a.m. with one hand under the covers?
 Doctors hate him because of one weird trick involving ____.
 New from the makers of bad decisions: ____, now in family size.
-The school play was cancelled after someone brought ____.
+The school play was canceled after someone brought ____.
 I don't have a problem with ____. I can stop any time I want.
 Archaeologists were horrified to unearth ____ still warm and sticky.
-My landlord says I can't keep ____ in the flat any more.
+My landlord says I can't keep ____ in the apartment anymore.
 The Olympics have finally added competitive ____ as an event.
 What did I find in the back of the fridge that made me hard?
-Due to budget cuts, the fire brigade now relies on ____.
+Due to budget cuts, the fire department now relies on ____.
 ____: it's what's for dinner, and also what I finish on.
 The king demands tribute! Bring him ____ and a clean towel.
 Breaking news: local man defeated by ____ in public again.
@@ -78,12 +78,12 @@ For my last meal, I'd like ____ served with a side of regret.
 What finally broke the group chat beyond repair?
 The wizard has cursed you with ____ for the next seven years.
 Please stop bringing ____ to family dinners. We're begging.
-The company's new wellness programme is just supervised ____.
+The company's new wellness program is just supervised ____.
 What's hiding under the bed, and why is it breathing heavily?
 """.strip().splitlines()
 
 WHITE = """
-my browser history, narrated by my nan in church
+my browser history, narrated by my grandma in church
 crying in the self-checkout while making eye contact
 a goose that knows what I did last summer
 an unreasonable amount of lube and no shame
@@ -100,7 +100,7 @@ my villain origin story involving a locked bathroom stall
 emotional support cheese and a lonely hand
 a clown who refuses to leave the bed after sex
 falling asleep during my own birthday party with my dick out
-an apology written by a lawyer and notarised in cum
+an apology written by a lawyer and notarized in cum
 unsolicited bagpipes and unsolicited dick pics
 a mime having a full nervous breakdown mid-blowjob
 whatever Kevin is doing in the supply closet again
@@ -115,28 +115,28 @@ a horse in a job interview who keeps making eye contact
 getting absolutely destroyed by a toddler's honesty
 accidentally liking a photo from 2011 of my ex naked
 an owl that knows too much and won't stop staring at my crotch
-a bouncy castle full of regret and other bodily fluids
+a bounce house full of regret and other bodily fluids
 the smell of an old gym bag left in the sun for weeks
-my mum's Facebook comments under every thirst trap
+my mom's Facebook comments under every thirst trap
 a cursed PowerPoint presentation that ends with a dick pic
 replying all to the entire company with my nudes
 a slow clap that never ends and keeps getting louder
 the ick, but permanent and genital
 a duck wearing a tiny crown and judging my life choices
-farting in a lift and maintaining aggressive eye contact
+farting in an elevator and maintaining aggressive eye contact
 an ex with a podcast about our sex life in detail
 the floor, which is now lava and also sticky with cum
-a moustache with its own secret agenda and a taste
+a mustache with its own secret agenda and a taste
 unlimited breadsticks and no self-control whatsoever
 a hostage situation at a petting zoo that went very wrong
 a man named Gary who sells knives and dick from his car
 pretending to know about wine while sweating through my pants
-a bath full of beans and quiet, defeated sobbing
+a bathtub full of beans and quiet, defeated sobbing
 a lifetime supply of mayonnaise and one lonely spoon
 my last two brain cells fighting to the death over porn
 turning it off and on again while making eye contact
 a daemon that refuses to die and keeps sending nudes
-an unskippable advert for something deeply personal and wet
+an unskippable ad for something deeply personal and wet
 a gluten-free tornado of pure sexual chaos
 a wedding DJ with unresolved anger and a hard-on
 shouting at a printer in a public library mid-orgasm
@@ -149,7 +149,7 @@ an extremely long voice message about my feelings and my cock
 the sound of someone chewing with the door open
 a midlife crisis on a unicycle in traffic with no pants
 an uncle who's "just asking questions" about my sex life
-my sleep paralysis demon doing the hoovering naked
+my sleep paralysis demon vacuuming naked
 an escape room I never escaped and still live in
 a really committed Elvis impersonator in the bathroom mirror
 tax fraud, but make it fashion and sticky with lube
@@ -159,9 +159,9 @@ a vending machine that wants to fight me specifically
 a spider with my car keys and no intention of returning them
 pants, but only in theory and never in practice
 a duel at dawn over a parking space and dignity
-the entire plot of a film you haven't seen but claim to
+the entire plot of a movie you haven't seen but claim to
 a baby with a deep voice and a cigarette
-a jar labelled "do not open" that is already open and wet
+a jar labeled "do not open" that is already open and wet
 reckless use of glitter in places glitter shouldn't be
 an inflatable crocodile with a dark and wet past
 sending "hi" and nothing else for three days after sex
@@ -174,7 +174,7 @@ my imaginary friend's lawyer sending invoices for emotional damage
 an all-you-can-eat buffet, taken as a personal sexual challenge
 a magician who can't find the rabbit or his dignity
 seventeen browser tabs of extremely poor decisions and porn
-a fight in a garden centre over a plant and a blowjob
+a fight in a garden center over a plant and a blowjob
 the wrong kind of mushrooms, taken on purpose before sex
 a dog that knows what I did and won't stop staring at my crotch
 being the oldest person in the nightclub by a full decade
@@ -185,10 +185,10 @@ a cape worn for no good reason other than naked
 moist towelettes in places they really shouldn't be
 a cactus in need of a hug and serious therapy
 the sheer disappointment of raisins in a cookie
-someone else's bin juice on my shoes and in my mouth
+someone else's trash juice on my shoes and in my mouth
 a karaoke machine with only one extremely personal song
-stepping on a plug in the dark while barefoot and hard
-a sword bought at 2 a.m. for "self-defence" and other uses
+stepping on a LEGO in the dark while barefoot and hard
+a sword bought at 2 a.m. for "self-defense" and other uses
 an emotionally unavailable snowman melting slowly on my dick
 three weeks of dirty dishes and one living thing in the sink
 a swan that's had enough of everyone's nonsense and dick
@@ -202,7 +202,7 @@ crocs with socks worn with full confidence and no pants
 a chainsaw, used responsibly until it wasn't
 an angry letter to a cereal company about the prize and my cock
 a conspiracy theory about ducks that checks out sexually
-the neighbours' wind chimes at 3 a.m. every night
+the neighbors' wind chimes at 3 a.m. every night
 an improv troupe that never breaks character during sex
 a monkey with a credit card and no supervision whatsoever
 a deeply personal question at the dentist mid-clean
@@ -214,7 +214,7 @@ a trampoline in a thunderstorm with no regrets or clothes
 a pirate with imposter syndrome and a rubber sword
 the kind of silence that follows a very bad joke about anal
 a sausage in a tuxedo for no clear reason other than sex
-an elderly man's detailed opinion on motorways and my sex life
+an elderly man's detailed opinion on highways and my sex life
 the world's saddest balloon animal slowly deflating on my face
 a knight allergic to horses and also commitment and condoms
 a cheese so strong it has legal rights and a lawyer
@@ -224,7 +224,7 @@ a bus full of trombonists playing one note forever
 a vampire on a juice cleanse who is still thirsty for cock
 the thing we agreed never to talk about again after the party
 an eagle stealing my sandwich and my dignity
-a time traveller who only came for the snacks and the sex
+a time traveler who only came for the snacks and the sex
 licking the spoon and putting it back in the jar
 a goat on the roof watching me masturbate
 a password on a sticky note that is also my OnlyFans
@@ -232,7 +232,7 @@ lying on the kitchen floor for a bit after a bad orgasm
 an octopus with commitment issues and eight hands
 the bees, but make them horny
 a troll under a very small bridge with a big dick
-sweating through a grey T-shirt during a job interview
+sweating through a gray T-shirt during a job interview
 a jazz funeral for my dignity and my last clean pair of pants
 a passive-aggressive note on the fridge about the cum stains
 the inside of a clown car after the orgy
@@ -248,16 +248,16 @@ a ventriloquist's dummy with opinions about my technique
 buying a boat on impulse after a bad breakup
 a raccoon in the ceiling watching me jerk off
 a lizard person on their lunch break sucking dick
-a snack so loud everyone turns round mid-blowjob
-a medieval peasant seeing a crisp for the first time
+a snack so loud everyone turns around mid-blowjob
+a medieval peasant seeing a potato chip for the first time
 the big red button that launches the nukes and my orgasm
 a sandwich made with malice and extra mayonnaise
-a nemesis from primary school who now has a bigger dick
+a nemesis from elementary school who now has a bigger dick
 a mysterious puddle that smells like regret and cum
 a houseplant I've been watering that turns out to be plastic
 an army of garden gnomes with very small hats and big cocks
 a very small gun that shoots compliments and cum
-an entire rotisserie chicken in a cinema during a date
+an entire rotisserie chicken in a movie theater during a date
 an old tree with a foul mouth and a big wooden dick
 lying about reading the terms and conditions before sex
 a wolf in an ill-fitting suit with a visible hard-on

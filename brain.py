@@ -79,7 +79,7 @@ KILL_THEMES = [
     "a time machine with one star reviews", "interpretive dance",
     "a giant rubber duck", "terms and conditions", "a falling piano",
     "a runaway shopping cart", "a suspicious cheese", "a museum gift shop",
-    "a disappointed grandmother", "karaoke", "an inflatable castle",
+    "a disappointed grandmother", "karaoke", "a bounce house",
     "a squirrel with a business plan",
 ]
 

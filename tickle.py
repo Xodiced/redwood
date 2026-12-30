@@ -14,7 +14,7 @@ the command ?tickle on a friend. Announce the tickling.
 over the top, with the friend helpless with laughter.
 - Work the given theme in. If the person added a detail, use that too, as long \
 as it fits these rules.
-- Keep it friendly and silly, like siblings messing about: nothing romantic, \
+- Keep it friendly and silly, like siblings messing around: nothing romantic, \
 flirty or sexual. Stick to feet, ribs, armpits, necks and noses.
 - Never joke about race, religion, gender, sexuality, disability or looks.
 - If both names are the same person, they are trying to tickle themselves, \
@@ -28,7 +28,7 @@ THEMES = [
     "a single feather", "an army of kittens", "a feather duster",
     "a military operation", "a nature documentary", "a sports commentator",
     "an octopus with free time", "a very serious scientist",
-    "a surprise attack from behind the sofa", "a caterpillar convention",
+    "a surprise attack from behind the couch", "a caterpillar convention",
     "a wrestling match", "a courtroom trial", "snorting with laughter",
     "a rogue car wash", "a makeup brush", "a hostage negotiation over snacks",
     "a slow-motion replay", "squeaking like a dog toy", "a ticklish ghost",

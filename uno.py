@@ -23,8 +23,8 @@ BOT_SECONDS = 4  # Redwood's thinking time, which is also time to call UNO
 
 COLORS = {"R": ("🔴", "Red"), "Y": ("🟡", "Yellow"), "G": ("🟢", "Green"), "B": ("🔵", "Blue")}
 RULES = (
-    "Match the top card's colour, number or symbol, or play a Wild. A Wild +4 only "
-    "works if you have none of the current colour. If you can't play, draw a card. "
+    "Match the top card's color, number or symbol, or play a Wild. A Wild +4 only "
+    "works if you have none of the current color. If you can't play, draw a card. "
     "Down to one card? Press **UNO!** before someone else does, or you draw 2."
 )
 BOT_WINS = [
@@ -119,7 +119,7 @@ class Game:
         if card not in self.playable(player):
             raise ValueError("that card can't be played")
         if card.color == "W" and color not in COLORS:
-            raise ValueError("a wild needs a colour")
+            raise ValueError("a wild needs a color")
         self.exposed = None
         player.hand.remove(card)
         self.discard.append(card)
@@ -297,7 +297,7 @@ class Table:
         top = str(game.top)
         if game.top.color == "W":
             emoji, name = COLORS[game.color]
-            top += f" (colour is {emoji} **{name}**)"
+            top += f" (color is {emoji} **{name}**)"
         lines = ["🃏 **UNO**", *(f"> {event}" for event in game.events), f"## {top}"]
         # List players in playing order, starting with whoever's turn it is.
         for step in range(len(game.players)):
@@ -503,7 +503,7 @@ class LobbyView(discord.ui.View):
         if await self._host_only(interaction):
             self.stop()
             self.table.close()
-            await interaction.response.edit_message(content="🃏 UNO cancelled.", view=None)
+            await interaction.response.edit_message(content="🃏 UNO canceled.", view=None)
 
     async def on_timeout(self) -> None:
         if self.table.game or self.table.closed:
@@ -620,7 +620,7 @@ class HandView(PrivateView):
             await self._show_hand(interaction, "You can't play that now.")
         elif card.color == "W":
             await interaction.response.edit_message(
-                content=f"{card}: pick a colour.", view=ColorView(self.table, self.player, card)
+                content=f"{card}: pick a color.", view=ColorView(self.table, self.player, card)
             )
         else:
             self.table.game.play(card)

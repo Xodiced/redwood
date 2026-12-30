@@ -578,7 +578,7 @@ class Redwood(commands.Bot):
             picture = await painting.read() if painting else None
         except discord.HTTPException as error:  # before paying for anything
             log.warning("Could not read a picture to animate: %s", error)
-            await self.say(message, "I can't find that picture any more. Draw me a new one.")
+            await self.say(message, "I can't find that picture anymore. Draw me a new one.")
             return
         try:
             order = await self.filmer.start(message.author.id, prompt, picture)

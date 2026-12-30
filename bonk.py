@@ -16,7 +16,7 @@ cartoon: squeaky hammers, foam bats, stars circling the head, a loud BONK.
 - Work the given theme in. If the person added a detail, use that too, as long \
 as it fits these rules.
 - Keep it harmless: no injuries, blood or real weapons, and they're fine \
-straight afterwards. Nothing sexual or suggestive.
+right after. Nothing sexual or suggestive.
 - Never joke about race, religion, gender, sexuality, disability or looks.
 - If both names are the same person, they have bonked themselves: tease them.
 - If the person bonked is you, Codename Redwood, it's like hitting a tree, \
@@ -30,7 +30,7 @@ THEMES = [
     "a pillow with a grudge", "a cardboard tube", "a whack-a-mole machine",
     "a courtroom gavel", "a xylophone", "a cartoon frying pan",
     "a sports commentator", "a slow-motion replay", "a nature documentary",
-    "a bonk licence inspector", "a wizard's foam staff", "a balloon animal",
+    "a bonk license inspector", "a wizard's foam staff", "a balloon animal",
     "a falling pinecone",
 ]
 
@@ -39,7 +39,7 @@ BONKS = [
     "BONK! {sender} got {name} with a pool noodle. Tiny ducks are now circling.",
     "{sender} bonks {name} with a stale baguette. Crumbs everywhere. No regrets.",
     "{name} has been bonked by {sender}. The judges give it a 9.4.",
-    "{sender} bonks {name} with a rubber chicken. The chicken would like to apologise.",
+    "{sender} bonks {name} with a rubber chicken. The chicken would like to apologize.",
     "{sender} swings a foam finger. {name} makes a noise like a doorbell.",
 ]
 SELF_BONKS = [
