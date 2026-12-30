@@ -1,7 +1,7 @@
 """What Redwood says. Edit freely, then restart.
 
-ROASTS cover for Claude on random roasts and ?roast. They ignore what the
-person said, so a roast has to work after any message.
+ROASTS cover for Claude on ?roast. They don't know what the person said, so a
+roast has to work on anyone.
 
 KILLS, HUGS and LICKS are for ?kill, ?hug and ?lick, and are used only when
 Claude can't be reached. {sender} is whoever typed the command. SELF_HUGS are for people who
