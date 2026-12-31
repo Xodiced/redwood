@@ -25,12 +25,12 @@ log = logging.getLogger("redwood")
 
 PAGE = 10  # people per ?leaderboard page
 MAX_AMOUNT = 10_000_000  # most XP to add or remove at once
-MAX_LEVEL = 1000  # highest level ?setlevel accepts
+MAX_LEVEL = 1000  # highest level ?setlvl accepts
 MEDALS = {1: "🥇", 2: "🥈", 3: "🥉"}
 MANAGER_COMMANDS = {
     "addxp": "?addxp @someone 500",
     "removexp": "?removexp @someone 500",
-    "setlevel": "?setlevel @someone 10",
+    "setlvl": "?setlvl @someone 10",
 }
 
 
@@ -137,7 +137,7 @@ class Levels:
         return bool(self.manager_id) and user_id == self.manager_id
 
     def manage(self, action: str, user_id: int, target, rest: str) -> str:
-        """Handle ?addxp, ?removexp and ?setlevel."""
+        """Handle ?addxp, ?removexp and ?setlvl."""
         if not self.manager_id:
             return "Nobody is the XP manager yet. Set `XP_MANAGER_ID` in redwood.env."
         if not self.is_manager(user_id):
@@ -148,7 +148,7 @@ class Levels:
         if target.bot:
             return "Bots don't earn XP."
         name = bold(target.display_name)
-        if action == "setlevel":
+        if action == "setlvl":
             if number > MAX_LEVEL:
                 return f"Pick a level from 0 to {MAX_LEVEL:,}."
             xp = self._set(target, xp_for(number))
