@@ -173,7 +173,7 @@ class Redwood(commands.Bot):
             command_prefix=commands.when_mentioned,
             intents=intents,
             help_command=None,
-            activity=discord.Game("Redwood Shard 1"),
+            activity=discord.Game("?help for commands."),
         )
         self.home_guild = discord.Object(id=guild_id)
         # Each person gets up to 3 witty replies per 30 seconds.
