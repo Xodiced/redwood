@@ -13,7 +13,7 @@ CATEGORIES = {
     "games": ("🎮", "Games", "Play together, or against me", ["game", "play"]),
     "people": ("🎭", "People", "Things to do to your friends", ["fun", "friends", "social", "person"]),
     "tools": ("🧰", "Utilities", "Look things up and make things", ["utilities", "utility", "utils", "tool"]),
-    "settings": ("⚙️", "Settings", "Help, and making me behave", ["setting", "options", "config"]),
+    "settings": ("⚙️", "Settings", "Help, and checking up on me", ["setting", "options", "config"]),
 }
 COLOR = discord.Color.dark_green()
 NOTE = "-# [Brackets] mean optional. To pick someone, you can also reply to their message with the ping on."

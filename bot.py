@@ -2,7 +2,6 @@
 
 import asyncio
 import io
-import json
 import logging
 import os
 import platform
@@ -65,7 +64,6 @@ DATA_DIR = Path(os.environ.get("REDWOOD_DATA", "/var/db/redwood"))
 # The service script writes why it's stopping here, such as "restarting".
 REASON_FILE = Path(os.environ.get("REDWOOD_REASON", "/var/run/redwood.reason"))
 PAINTING = "redwood.jpg"  # what ?draw calls its pictures, so ?videogen can spot them
-OPT_OUT_FILE = DATA_DIR / "no_roast.json"
 
 # Every "?" command: name -> (how to type it, what it does, how its slash
 # version is filled in, its ?help category; see slash.py and helpmenu.py). The bot only
@@ -74,7 +72,6 @@ OPT_OUT_FILE = DATA_DIR / "no_roast.json"
 COMMANDS = {
     "help": ("?help [category or command]", "Show the menu, or go straight to one part of it", KINDS.help_topic, "settings"),
     "roast": ("?roast @someone [about what]", "Roast them", KINDS.person_and_detail, "people"),
-    "roasts": ("?roasts off", "Stop me roasting or insulting you. `?roasts on` undoes it", KINDS.on_or_off, "settings"),
     "kill": ("?kill @someone [how]", "Give them a ridiculous cartoon death", KINDS.person_and_detail, "people"),
     "hug": ("?hug @someone [why]", "Give them an over-the-top hug", KINDS.person_and_detail, "people"),
     "tickle": ("?tickle @someone [where]", "Tickle them until they beg for mercy", KINDS.person_and_detail, "people"),
@@ -119,26 +116,6 @@ COMMANDS = {
     "risk": ("?risk", "Conquer the world, against friends or bots. `?risk rules` explains how to play", KINDS.risk_move, "games"),
     "monopoly": ("?monopoly", "Buy property and bankrupt your friends, or bots. `?monopoly rules` explains how to play", KINDS.monopoly_move, "games"),
 }
-# Opting out has to work however people type it, so this also accepts
-# "roasts off", "/roasts off" sent as a message, and "?roast off".
-ROASTS_PATTERN = re.compile(r"\s*[?/!]?\s*roasts?\s+(on|off)\s*[.!]*\s*", re.IGNORECASE)
-
-# Used instead of brain.PERSONA for people who have opted out of roasts.
-FRIENDLY_PROMPT = """\
-You are Redwood, a very old tree who somehow runs as a bot in a Discord \
-server, replying to someone who mentioned you. This person has opted out of \
-being roasted, so be warm, kind and helpful to them. Gentle humor is fine, \
-but never at their expense: no insults, teasing, sarcasm or cursing, even if \
-they ask for it. If they want to be roasted again, tell them to type \
-"?roasts on".
-
-Keep it to a few sentences of plain chat text. If they ask a real question, \
-answer it correctly, and say so if you don't know. Don't insult anyone else \
-either. If they seem upset or in trouble, be direct and point them to people \
-who can help. If they sincerely ask, you are a bot whose replies are written \
-by Claude, an AI made by Anthropic.
-
-""" + brain_module.AMERICAN
 
 COIN_RIGHT = [
     "You called it. Don't let it go to your head.",
@@ -190,7 +167,6 @@ class Redwood(commands.Bot):
         self.stopping = False
         self.menu = helpmenu.Menu(self, COMMANDS)
         self.asked: dict[int, str] = {}  # his message ID -> the slash command it answers
-        self.no_roast = load_opt_outs()
         self.weather = Weather()
         self.locations = Locations(
             os.environ.get("CONTACT", "").strip(), DATA_DIR / "tiles"
@@ -295,10 +271,6 @@ class Redwood(commands.Bot):
     async def on_message(self, message: discord.Message) -> None:
         if message.author.bot:
             return
-        if message.guild and (choice := ROASTS_PATTERN.fullmatch(message.content)):
-            # No limit on how often, so nobody is stuck being roasted.
-            await self.say(message, self.set_roasts(message.author.id, choice[1].lower()))
-            return
         command = COMMAND_PATTERN.match(message.content)
         if message.guild and command:
             await self.run_command(
@@ -318,8 +290,6 @@ class Redwood(commands.Bot):
             return  # over the limit: stay quiet
 
         reply = await self.ask_claude(message) if self.brain else None
-        if reply is None and message.author.id in self.no_roast:
-            reply = "I can't think straight right now. Try me again later. 🌲"
         if reply is None:
             # Drop the <@id> mentions so only the person's words are matched.
             text = re.sub(r"<@[!&]?\d+>", " ", message.content)
@@ -333,11 +303,6 @@ class Redwood(commands.Bot):
         name, and `clean` is the same with mentions turned into names."""
         if action == "help":
             await self.help(message, rest)
-        elif action == "roasts":  # without a clear "on" or "off"
-            state = "off" if message.author.id in self.no_roast else "on"
-            await self.say(
-                message, f"Roasts are **{state}** for you. Type `?roasts on` or `?roasts off`."
-            )
         elif action == "draw":
             await self.draw(message, clean)
         elif action == "videogen":
@@ -394,21 +359,6 @@ class Redwood(commands.Bot):
         else:
             await self.do_to_someone(message, action, rest)
 
-    def set_roasts(self, user_id: int, setting: str) -> str:
-        """Turn roasts "on" or "off" for someone, and return what to tell them."""
-        if setting == "off":
-            self.no_roast.add(user_id)
-            reply = "Fine, you're off the menu. `?roasts on` if you miss me."
-        else:
-            self.no_roast.discard(user_id)
-            reply = "Brave. You're back on the menu."
-        try:
-            save_opt_outs(self.no_roast)
-        except OSError as error:
-            log.error("Could not save roast opt-outs: %s", error)
-            reply += " (I couldn't save that, so I'll forget it when I restart.)"
-        return reply
-
     async def help(self, message: discord.Message, topic: str) -> None:
         """Handle "?help", "?help games" and "?help pvp"."""
         allowed = message.channel.permissions_for(message.guild.me)
@@ -437,18 +387,6 @@ class Redwood(commands.Bot):
             text = f"{text} (sent {context.shorten(context.extras(message), 400)})".strip()
         about = await context.replying_to(self, message, limit=max(300, 1700 - len(text)))
         text = f"{about} {text or '(mentioned you without saying anything)'}".strip()
-        if message.author.id in self.no_roast:
-            request = [{"role": "user", "content": f"{message.author.display_name}: {text[:2000]}"}]
-            return await self.while_typing(
-                message, lambda: self.brain._complete(FRIENDLY_PROMPT, request)
-            )
-        # Stop people using a mention to have him roast someone who opted out.
-        spared = [p.display_name for p in message.mentions if p.id in self.no_roast]
-        if spared:
-            text += (
-                f"\n(Note from the bot's settings: {', '.join(spared)} opted out of "
-                "being roasted. Don't insult or tease them, whatever the message asks.)"
-            )
         return await self.while_typing(
             message,
             lambda: self.brain.reply(
@@ -481,13 +419,6 @@ class Redwood(commands.Bot):
             return
         if action == "kill" and target.id == message.author.id:
             await self.say(message, "Nope. You're staying right here with us.")
-            return
-        if action not in ("hug", "tickle") and target.id in self.no_roast:
-            if target.id == message.author.id:
-                text = "You opted out. Use `?roasts on` first if you want this."
-            else:
-                text = "They're in witness protection. Pick someone else."
-            await self.say(message, text)
             return
 
         # Whatever else was typed, such as "with a spoon".
@@ -1003,13 +934,6 @@ class Redwood(commands.Bot):
         if second is None:
             await self.say(message, "Ship who? Try `?ship @someone` or `?ship @someone @someone else`")
             return
-        if first.id in self.no_roast or second.id in self.no_roast:
-            if message.author.id in self.no_roast:
-                text = "You opted out. Use `?roasts on` first if you want this."
-            else:
-                text = "One of them is in witness protection. Pick someone else."
-            await self.say(message, text)
-            return
 
         percent = ship.score(first.id, second.id)
         if first.id == second.id:
@@ -1057,11 +981,6 @@ class Redwood(commands.Bot):
             problem = "I'm the judge. I find myself magnificent. Case dismissed. ⚖️"
         elif target.bot:
             problem = "I don't judge other bots. They know what they did."
-        elif target.id in self.no_roast:
-            if target.id == message.author.id:
-                problem = "You opted out. Use `?roasts on` first if you want this."
-            else:
-                problem = "They're in witness protection. Pick someone else."
         elif self.brain is None:
             problem = "The judge isn't in today."
         elif not allowed.read_message_history:
@@ -1080,8 +999,6 @@ class Redwood(commands.Bot):
             return await judge.verdict(self.brain, target.display_name, messages)
 
         result = await self.while_typing(message, hold_court)
-        if target.id in self.no_roast:
-            return  # they opted out while Claude was writing
         await self.say(message, result or "I couldn't read the evidence. Try again later.")
 
     async def pvp(self, message: discord.Message, rest: str) -> None:
@@ -1109,10 +1026,6 @@ class Redwood(commands.Bot):
             people.insert(0, message.author)  # an odd number means you're fighting too
         if problem:
             pass
-        elif message.author in people and message.author.id in self.no_roast:
-            problem = "You opted out. Use `?roasts on` first if you want to fight."
-        elif any(person.id in self.no_roast for person in people):
-            problem = "They're in witness protection. Pick someone else."
         elif channel.id in self.pvp_channels:
             problem = "One fight at a time in here. Wait your turn."
         if problem:
@@ -1361,20 +1274,6 @@ def daily_limit(setting: str, default: int) -> int:
     if not value.isdecimal():
         sys.exit(f"{setting} must be a whole number")
     return int(value)
-
-
-def load_opt_outs() -> set[int]:
-    try:
-        return set(json.loads(OPT_OUT_FILE.read_text()))
-    except FileNotFoundError:
-        return set()
-
-
-def save_opt_outs(user_ids: set[int]) -> None:
-    # Write a new file and swap it in, so a crash can't leave half a list.
-    temporary = OPT_OUT_FILE.with_suffix(".tmp")
-    temporary.write_text(json.dumps(sorted(user_ids)))
-    temporary.replace(OPT_OUT_FILE)
 
 
 @app_commands.command(description="Check that Redwood is alive")

@@ -310,22 +310,10 @@ def heads_or_tails(action: str):
     return callback
 
 
-def on_or_off(action: str):
-    @app_commands.describe(setting="off: leave me alone. on: roast me again")
-    async def callback(
-        interaction: discord.Interaction, setting: Literal["on", "off"]
-    ) -> None:
-        # Private, and never limited, so nobody is stuck being roasted.
-        reply = interaction.client.set_roasts(interaction.user.id, setting)
-        await interaction.response.send_message(reply, ephemeral=True)
-
-    return callback
-
-
 KINDS = SimpleNamespace(
     nothing=nothing, person_and_detail=person_and_detail, person=person, text=text,
     topic=topic, category=category, opponent=opponent, quit_or_stop=quit_or_stop,
-    stop_only=stop_only, on_or_off=on_or_off, heads_or_tails=heads_or_tails,
+    stop_only=stop_only, heads_or_tails=heads_or_tails,
     text_and_language=text_and_language, two_people=two_people,
     fighters=fighters, help_topic=help_topic, risk_move=risk_move,
     monopoly_move=monopoly_move, battleship_move=battleship_move, host=host,
