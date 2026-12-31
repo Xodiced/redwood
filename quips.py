@@ -18,6 +18,21 @@ from collections import deque
 
 CATEGORIES = [
     (
+        [
+            "who made you", "who created you", "who built you", "who coded you",
+            "who programmed you", "who wrote you", "who developed you",
+            "who designed you", "who made this bot",
+            "who created this bot", "who made redwood", "who created redwood",
+            "who is your creator", "who's your creator", "who’s your creator",
+            "who is your developer", "who's your developer", "who’s your developer",
+        ],
+        [
+            "I was created by Xodice.",
+            "Xodice created me.",
+            "That would be Xodice, my creator.",
+        ],
+    ),
+    (
         ["thanks", "thank you", "thx", "ty", "cheers"],
         [
             "You're welcome, {name}. I'll add it to your tab.",
