@@ -12,6 +12,7 @@ import discord
 CATEGORIES = {
     "games": ("🎮", "Games", "Play together, or against me", ["game", "play"]),
     "people": ("🎭", "People", "Things to do to your friends", ["fun", "friends", "social", "person"]),
+    "levels": ("📈", "Levels", "Earn XP by chatting", ["xp", "leveling", "rank", "ranks"]),
     "tools": ("🧰", "Utilities", "Look things up and make things", ["utilities", "utility", "utils", "tool"]),
     "settings": ("⚙️", "Settings", "Help, and checking up on me", ["setting", "options", "config"]),
 }
