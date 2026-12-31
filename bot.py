@@ -27,6 +27,7 @@ import connect4
 import context
 import eat
 import fastfetch
+import figlet
 import fortune
 import helpmenu
 import jeopardy
@@ -100,6 +101,7 @@ COMMANDS = {
     "news": ("?news place", "Current headlines for anywhere in the world, like `?news Atlanta, Georgia`", KINDS.text, "tools"),
     "wotd": ("?wotd", "The word of the day: a rare one, and everything about it", KINDS.nothing, "tools"),
     "fastfetch": ("?fastfetch", "What the server I live on is made of", KINDS.nothing, "tools"),
+    "figlet": ("?figlet text", "Write something in huge letters", KINDS.text, "tools"),
     "fortune": ("?fortune", "Crack open a fortune cookie", KINDS.nothing, "tools"),
     "alive": ("?alive example.com", "Ping a website or IP address 5 times to see if it's up. Once every 5 minutes each", KINDS.host, "tools"),
     "nslookup": ("?nslookup example.com", "Get the IP address of a domain, or the domain of an IP address, like `?nslookup 1.1.1.1`", KINDS.host, "tools"),
@@ -338,6 +340,8 @@ class Redwood(commands.Bot):
             await self.look_up_host(message, clean)
         elif action == "fastfetch":
             await self.show_specs(message)
+        elif action == "figlet":
+            await self.write_big(message, clean)
         elif action == "fortune":
             await self.tell_fortune(message)
         elif action == "showavatar":
@@ -755,6 +759,19 @@ class Redwood(commands.Bot):
         if self.quip_limit.get_bucket(message).update_rate_limit():
             return
         await self.say(message, await self.while_typing(message, lambda: fastfetch.report(DATA_DIR)))
+
+    async def write_big(self, message: discord.Message, text: str) -> None:
+        """Handle "?figlet hello"."""
+        if not message.channel.permissions_for(message.guild.me).send_messages:
+            return
+        if self.quip_limit.get_bucket(message).update_rate_limit():
+            return
+        if not text:
+            await self.say(message, figlet.USAGE)
+            return
+        answer = await self.while_typing(message, lambda: figlet.report(text))
+        if answer:
+            await self.say(message, answer)
 
     async def tell_fortune(self, message: discord.Message) -> None:
         """Handle "?fortune"."""
