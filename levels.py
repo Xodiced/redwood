@@ -21,8 +21,6 @@ from pathlib import Path
 import aiohttp
 import discord
 
-import limits
-
 log = logging.getLogger("redwood")
 
 PAGE = 20  # people per ?leaderboard page
@@ -71,8 +69,7 @@ class Levels:
             return
         now = time.monotonic()
         last = self.earned.get(author.id)
-        waiting = last is not None and now - last < self.cooldown
-        if waiting and not limits.is_manager(author.id):
+        if last is not None and now - last < self.cooldown:
             return
         self.earned[author.id] = now
         before = self.xp(author.id)

@@ -1,7 +1,7 @@
 """Who the limits apply to: everyone except the manager.
 
 The manager is MANAGER_ID in redwood.env. They skip every cooldown and daily
-limit, and what they use isn't taken from everyone else's daily share. It still
+limit, except the wait to earn XP, which is the same for everyone. What they use isn't taken from everyone else's daily share. It still
 costs money, so it still counts in ?costs.
 """
 
