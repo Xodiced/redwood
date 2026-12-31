@@ -74,7 +74,10 @@ def trim(art: str) -> str:
 
 
 def built_in(text: str) -> str:
-    """The same idea as figlet, in blocks. Anything it can't draw is skipped."""
+    """The same idea as figlet, drawn in "#"s. Anything it can't draw is skipped.
+
+    Stick to plain characters: Discord's font has no solid blocks, and the ones
+    it borrows from another font are wider than a space, so nothing lines up."""
     lines, line = [], []
     for word in text.upper().split():
         letters = [LETTERS[c] for c in word if c in LETTERS]
@@ -95,7 +98,7 @@ def built_in(text: str) -> str:
         lines.append(line)
     return "\n\n".join(
         "\n".join(" ".join(letter[row] for letter in line) for row in range(5)) for line in lines
-    ).translate({ord("#"): "█", ord("."): " "})
+    ).replace(".", " ")
 
 
 def across(letters: list[list[str]]) -> int:
