@@ -81,6 +81,14 @@ async def replying_to(bot, message, limit: int = LONGEST) -> str:
         about = describe(original) or "something with no text"
         return f"(replying to {name}'s message: {shorten(about, limit)})"
 
+    # Claude is sent its own recent replies anyway, so don't pay to repeat one.
+    said = original.content.strip()
+    known = bot.brain.remembers(message.channel.id, said) if bot.brain else None
+    if known == "last":
+        return "(replying to your last message)"
+    if known:
+        return f'(replying to your earlier message that starts "{shorten(said, 80)}")'
+
     about = (describe(original) or "something with no text").rstrip(".")
     asked = bot.asked.get(original.id)  # slash commands
     if asked is None:

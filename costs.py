@@ -89,6 +89,8 @@ class Costs:
                 prices = CLAUDE_LONG.get(model, prices)
             tokens_in = plain + written * STORED + reused * REUSED.get(model, 0.1)
             tokens_out = usage.get("output_tokens") or 0
+            log.info("Tokens for %s: %d in, %d stored, %d reused, %d out",
+                     command.get(), plain, written, reused, tokens_out)
             self._add(name_of(model), (tokens_in * prices[0] + tokens_out * prices[1]) / 1e6)
             searches = (usage.get("server_tool_use") or {}).get("web_search_requests") or 0
             if searches:
