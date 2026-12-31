@@ -156,7 +156,7 @@ def person_and_level(action: str):
 
 
 def page(action: str):
-    @app_commands.describe(page="Leave it out for the top 10")
+    @app_commands.describe(page="Leave it out for the top 20")
     async def callback(
         interaction: discord.Interaction, page: Optional[app_commands.Range[int, 1, 1000]] = None
     ) -> None:
