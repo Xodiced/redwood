@@ -27,6 +27,7 @@ import connect4
 import context
 import eat
 import fastfetch
+import fortune
 import helpmenu
 import jeopardy
 import judge
@@ -96,6 +97,7 @@ COMMANDS = {
     "news": ("?news place", "Current headlines for anywhere in the world, like `?news Atlanta, Georgia`", KINDS.text, "tools"),
     "wotd": ("?wotd", "The word of the day: a rare one, and everything about it", KINDS.nothing, "tools"),
     "fastfetch": ("?fastfetch", "What the server I live on is made of", KINDS.nothing, "tools"),
+    "fortune": ("?fortune", "Crack open a fortune cookie", KINDS.nothing, "tools"),
     "alive": ("?alive example.com", "Ping a website or IP address 5 times to see if it's up. Once every 5 minutes each", KINDS.host, "tools"),
     "flipacoin": ("?flipacoin [heads or tails]", "Flip a coin, and call it if you dare", KINDS.heads_or_tails, "games"),
     "trivia": ("?trivia [category]", "A quiz question for everyone. `?trivia list` shows the categories", KINDS.category, "games"),
@@ -352,6 +354,8 @@ class Redwood(commands.Bot):
             await self.check_alive(message, clean)
         elif action == "fastfetch":
             await self.show_specs(message)
+        elif action == "fortune":
+            await self.tell_fortune(message)
         elif action == "news":
             await self.show_news(message, clean)
         elif action == "flipacoin":
@@ -760,6 +764,14 @@ class Redwood(commands.Bot):
         if self.quip_limit.get_bucket(message).update_rate_limit():
             return
         await self.say(message, await self.while_typing(message, lambda: fastfetch.report(DATA_DIR)))
+
+    async def tell_fortune(self, message: discord.Message) -> None:
+        """Handle "?fortune"."""
+        if not message.channel.permissions_for(message.guild.me).send_messages:
+            return
+        if self.quip_limit.get_bucket(message).update_rate_limit():
+            return
+        await self.say(message, await self.while_typing(message, fortune.report))
 
     async def check_alive(self, message: discord.Message, text: str) -> None:
         """Handle "?alive example.com"."""
