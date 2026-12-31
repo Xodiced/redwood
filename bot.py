@@ -39,6 +39,7 @@ import quips
 import risk
 import ship
 import shipimage
+import showavatar
 import tickle
 import tictactoe
 import translate
@@ -100,6 +101,7 @@ COMMANDS = {
     "fortune": ("?fortune", "Crack open a fortune cookie", KINDS.nothing, "tools"),
     "alive": ("?alive example.com", "Ping a website or IP address 5 times to see if it's up. Once every 5 minutes each", KINDS.host, "tools"),
     "nslookup": ("?nslookup example.com", "Get the IP address of a domain, or the domain of an IP address, like `?nslookup 1.1.1.1`", KINDS.host, "tools"),
+    "showavatar": ("?showavatar @someone", "See someone's profile picture, much larger", KINDS.person, "tools"),
     "level": ("?level [@someone]", "See your level, or someone else's", KINDS.maybe_person, "levels"),
     "leaderboard": ("?leaderboard [page]", "Everyone's level, from highest to lowest", KINDS.page, "levels"),
     "addxp": ("?addxp @someone amount", "Give someone XP. XP manager only", KINDS.person_and_amount, "levels"),
@@ -336,6 +338,8 @@ class Redwood(commands.Bot):
             await self.show_specs(message)
         elif action == "fortune":
             await self.tell_fortune(message)
+        elif action == "showavatar":
+            await self.show_avatar(message, rest)
         elif action == "news":
             await self.show_news(message, clean)
         elif action in ("level", "leaderboard", *levels.MANAGER_COMMANDS):
@@ -746,6 +750,21 @@ class Redwood(commands.Bot):
         if self.quip_limit.get_bucket(message).update_rate_limit():
             return
         await self.say(message, await self.while_typing(message, fortune.report))
+
+    async def show_avatar(self, message: discord.Message, rest: str) -> None:
+        """Handle "?showavatar @someone"."""
+        allowed = message.channel.permissions_for(message.guild.me)
+        if not allowed.send_messages:
+            return
+        if self.quip_limit.get_bucket(message).update_rate_limit():
+            return
+        target = find_target(message, rest)
+        if target is None:
+            await self.say(message, "Whose picture? `?showavatar @someone`")
+        elif allowed.embed_links:
+            await self.say(message, None, embed=showavatar.card(target, helpmenu.COLOR))
+        else:
+            await self.say(message, showavatar.link(target))
 
     async def check_alive(self, message: discord.Message, text: str) -> None:
         """Handle "?alive example.com"."""
