@@ -34,6 +34,13 @@ CLAUDE = {
 LONG_PROMPT = 100_000
 CLAUDE_LONG = {"claude-haiku-5-5": (0.50, 2.50)}
 WEB_SEARCH = 0.01  # each one Claude does for ?news
+# Instructions Claude has kept from a moment ago cost this share of the usual
+# price going in, and storing them costs a bit more than usual.
+REUSED = {
+    "claude-haiku-5-5": 0.1, "claude-sonnet-5-6": 0.05,
+    "claude-opus-5-6": 0.05, "claude-fable-5-2": 0.025,
+}
+STORED = 1.25
 # Claude refusing before it says anything is free, except for these reasons.
 BILLED_REFUSALS = {"bio", "frontier_llm", "reasoning_extraction"}
 
@@ -80,7 +87,7 @@ class Costs:
                 prices = (0, 0)
             if plain + written + reused > LONG_PROMPT:
                 prices = CLAUDE_LONG.get(model, prices)
-            tokens_in = plain + written * 1.25 + reused * 0.1
+            tokens_in = plain + written * STORED + reused * REUSED.get(model, 0.1)
             tokens_out = usage.get("output_tokens") or 0
             self._add(name_of(model), (tokens_in * prices[0] + tokens_out * prices[1]) / 1e6)
             searches = (usage.get("server_tool_use") or {}).get("web_search_requests") or 0
