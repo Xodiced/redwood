@@ -37,6 +37,9 @@ Keys and settings live in `/usr/local/etc/redwood.env`. See
 `DISCORD_TOKEN` and `DISCORD_GUILD_ID` are required. Features without their
 key are switched off.
 
+The Claude model behind each feature is set in `models.py`, not in the
+environment file.
+
 The log is `/var/log/redwood.log`, and saved data is in `/var/db/redwood`.
 
 ## Adding a command

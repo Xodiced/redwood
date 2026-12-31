@@ -3,6 +3,8 @@
 import json
 import logging
 
+import models
+
 log = logging.getLogger("redwood.translate")
 
 MAX_TEXT = 800  # characters; brain.py trims longer answers
@@ -46,7 +48,9 @@ async def translate(brain, request: str, original: str | None = None) -> str:
         content = f"Target language: {request or 'English'}\nText to translate:\n{original}"
     else:
         content = f"Request:\n{request}"
-    answer = await brain._complete(PROMPT, [{"role": "user", "content": content}])
+    answer = await brain._complete(
+        PROMPT, [{"role": "user", "content": content}], models.TRANSLATE
+    )
     if answer is None:
         return "I can't translate right now. Try again later."
     try:

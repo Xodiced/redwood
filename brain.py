@@ -12,6 +12,8 @@ from collections import deque
 
 import aiohttp
 
+import models
+
 log = logging.getLogger("redwood.brain")
 
 API_URL = "https://api.anthropic.com/v1/messages"
@@ -172,9 +174,8 @@ REFUSAL = "I'm going to leave that one alone."
 
 
 class Brain:
-    def __init__(self, api_key: str, model: str):
+    def __init__(self, api_key: str):
         self.api_key = api_key
-        self.model = model
         self.session: aiohttp.ClientSession | None = None
         # channel ID -> (time of last reply, recent messages)
         self.memory: dict[int, tuple[float, deque]] = {}
@@ -190,7 +191,7 @@ class Brain:
             history = deque(maxlen=MEMORY_TURNS * 2)
         question = {"role": "user", "content": f"{name}: {text[:MAX_INPUT]}"}
 
-        answer = await self._complete(PERSONA, [*history, question])
+        answer = await self._complete(PERSONA, [*history, question], models.CHAT)
         if answer is not None and answer != REFUSAL:
             history.extend([question, {"role": "assistant", "content": answer}])
             self.memory[channel_id] = (time.monotonic(), history)
@@ -223,12 +224,14 @@ class Brain:
         if detail:
             request += f"\nDetail they added: {detail[:200]}"
         system = f"{system}\n- {AMERICAN}"
-        return await self._complete(system, [{"role": "user", "content": request}])
+        messages = [{"role": "user", "content": request}]
+        return await self._complete(system, messages, models.JOKES)
 
-    async def _complete(self, system: str, messages: list[dict]) -> str | None:
-        """Return Claude's text, REFUSAL if it declined, or None on failure."""
+    async def _complete(self, system: str, messages: list[dict], model: str) -> str | None:
+        """Return Claude's text, REFUSAL if it declined, or None on failure.
+        `model` is one of the choices in models.py."""
         try:
-            data = await self._ask(system, messages)
+            data = await self._ask(system, messages, model)
         except (aiohttp.ClientError, TimeoutError, ValueError) as error:
             log.warning("Claude request failed: %s: %s", type(error).__name__, error)
             return None
@@ -247,7 +250,7 @@ class Brain:
             answer = answer[:MAX_REPLY].rstrip() + "…"
         return answer
 
-    async def _ask(self, system: str, messages: list[dict]) -> dict | None:
+    async def _ask(self, system: str, messages: list[dict], model: str) -> dict | None:
         if self.session is None:
             self.session = aiohttp.ClientSession(
                 timeout=aiohttp.ClientTimeout(total=25)
@@ -259,7 +262,7 @@ class Brain:
                 "anthropic-version": "2026-10-21",
             },
             json={
-                "model": self.model,
+                "model": model,
                 # Includes any thinking Claude does before it answers.
                 "max_tokens": 1500,
                 "output_config": {"effort": "low"},
