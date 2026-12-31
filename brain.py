@@ -198,9 +198,7 @@ class Brain:
 
     async def reply(self, channel_id: int, name: str, text: str) -> str | None:
         """Return Claude's reply, or None if it couldn't be reached."""
-        last_used, history = self.memory.get(channel_id, (0.0, None))
-        if history is None or time.monotonic() - last_used > MEMORY_SECONDS:
-            history = deque(maxlen=MEMORY_TURNS * 2)
+        history = self._recall(channel_id)
         question = {"role": "user", "content": f"{name}: {text[:MAX_INPUT]}"}
 
         # The instructions are the same every time and longer than most chats, so
@@ -212,6 +210,21 @@ class Brain:
             history.extend([question, {"role": "assistant", "content": answer}])
             self.memory[channel_id] = (time.monotonic(), history)
         return answer
+
+    def _recall(self, channel_id: int) -> deque:
+        """The recent messages in a channel, oldest first."""
+        last_used, history = self.memory.get(channel_id, (0.0, None))
+        if history is None or time.monotonic() - last_used > MEMORY_SECONDS:
+            history = deque(maxlen=MEMORY_TURNS * 2)
+        return history
+
+    def remembers(self, channel_id: int, text: str) -> str | None:
+        """Whether Claude will already see `text` as one of its own replies here:
+        "last" for the newest one, "earlier" for the others, or None."""
+        said = [m["content"] for m in self._recall(channel_id) if m["role"] == "assistant"]
+        if text not in said:
+            return None
+        return "last" if text == said[-1] else "earlier"
 
     async def kill(self, killer: str, victim: str, detail: str) -> str | None:
         """Return a cartoon demise for `victim`, or None if Claude failed."""
