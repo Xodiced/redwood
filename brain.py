@@ -17,6 +17,7 @@ import aiohttp
 
 import costs
 import models
+import privacy
 
 log = logging.getLogger("redwood.brain")
 
@@ -62,6 +63,10 @@ coded or created you, but don't bring it up otherwise.
 Each message starts with the display name of the person speaking. Several \
 people may be talking. Here you only see messages that mention you, not the \
 rest of the chat. You can't take actions on the server."""
+
+# What chat answers are checked against. bot.py adds the command list to PERSONA
+# later, and that part isn't secret: it's the same as ?help.
+PRIVATE_PERSONA = f"{PERSONA}\n\n{privacy.RULE} {privacy.CHAT_RULE}"
 
 # Instructions for the ?kill command.
 KILL_PROMPT = """\
@@ -204,9 +209,12 @@ class Brain:
         # The instructions are the same every time and longer than most chats, so
         # Claude keeps them for 5 minutes after each use. Sending them again in
         # that time costs a twentieth as much. The first time costs 1.25x.
-        system = [{"type": "text", "text": PERSONA, "cache_control": {"type": "ephemeral"}}]
-        answer = await self._complete(system, [*history, question], models.CHAT)
-        if answer is not None and answer != REFUSAL:
+        text = f"{PERSONA}\n\n{privacy.RULE} {privacy.CHAT_RULE}"
+        system = [{"type": "text", "text": text, "cache_control": {"type": "ephemeral"}}]
+        answer = await self._complete(
+            system, [*history, question], models.CHAT, PRIVATE_PERSONA
+        )
+        if answer not in (None, REFUSAL, privacy.BLOCKED):
             history.extend([question, {"role": "assistant", "content": answer}])
             self.memory[channel_id] = (time.monotonic(), history)
         return answer
@@ -257,10 +265,17 @@ class Brain:
         return await self._complete(system, messages, models.JOKES)
 
     async def _complete(
-        self, system: str | list[dict], messages: list[dict], model: str
+        self,
+        system: str | list[dict],
+        messages: list[dict],
+        model: str,
+        private: str | None = None,
     ) -> str | None:
-        """Return Claude's text, REFUSAL if it declined, or None on failure.
-        `model` is one of the choices in models.py."""
+        """Return Claude's text, REFUSAL if it declined, privacy.BLOCKED if it gave
+        its instructions away, or None on failure. `model` is one of the choices
+        in models.py. `private` is what to check for, if not all of `system`."""
+        if isinstance(system, str):
+            system = f"{system}\n\n{privacy.RULE}"
         if self.used_up():
             return None  # so whoever asked uses their built-in replies
         self.used += 1
@@ -283,6 +298,9 @@ class Brain:
         if not answer:
             log.warning("Claude sent no text (stop reason: %s)", data.get("stop_reason"))
             return None
+        if privacy.leaks(answer, private or system):
+            log.warning("Blocked an answer that gave away its instructions")
+            return privacy.BLOCKED
         if len(answer) > MAX_REPLY:
             answer = answer[:MAX_REPLY].rstrip() + "…"
         return answer
