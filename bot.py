@@ -103,7 +103,7 @@ COMMANDS = {
     "leaderboard": ("?leaderboard [page]", "Everyone's level, from highest to lowest", KINDS.page, "levels"),
     "addxp": ("?addxp @someone amount", "Give someone XP. XP manager only", KINDS.person_and_amount, "levels"),
     "removexp": ("?removexp @someone amount", "Take XP away from someone. XP manager only", KINDS.person_and_amount, "levels"),
-    "setlvl": ("?setlvl @someone level", "Put someone on a level, or on 0 to start them over. XP manager only", KINDS.person_and_level, "levels"),
+    "setlevel": ("?setlevel @someone level", "Put someone on a level, or on 0 to start them over. XP manager only", KINDS.person_and_level, "levels"),
     "flipacoin": ("?flipacoin [heads or tails]", "Flip a coin, and call it if you dare", KINDS.heads_or_tails, "games"),
     "trivia": ("?trivia [category]", "A quiz question for everyone. `?trivia list` shows the categories", KINDS.category, "games"),
     "wouldyourather": ("?wouldyourather [topic]", "An impossible choice. Everyone votes", KINDS.topic, "games"),
@@ -473,7 +473,7 @@ class Redwood(commands.Bot):
         await self.say(message, reply)
 
     async def show_levels(self, message: discord.Message, action: str, rest: str) -> None:
-        """Handle ?level, ?leaderboard, ?addxp, ?removexp and ?setlvl."""
+        """Handle ?level, ?leaderboard, ?addxp, ?removexp and ?setlevel."""
         if not message.channel.permissions_for(message.guild.me).send_messages:
             return
         limited = self.quip_limit.get_bucket(message).update_rate_limit()
@@ -492,7 +492,7 @@ class Redwood(commands.Bot):
         else:
             text = self.levels.show(target or message.author)
         await self.say(message, text)
-        # Not for ?setlvl, so importing levels from another bot doesn't flood the channel.
+        # Not for ?setlevel, so importing levels from another bot doesn't flood the channel.
         if target and action in ("addxp", "removexp"):
             await self.levels.celebrate(target, before, self.levels.xp(target.id))
 
