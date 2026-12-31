@@ -15,22 +15,17 @@ import random
 import re
 import sys
 import time
-import unicodedata
 from math import isqrt
 from pathlib import Path
 
 import aiohttp
 import discord
 
-from helpmenu import COLOR
-
 log = logging.getLogger("redwood")
 
-PAGE = 10  # people per ?leaderboard page
+PAGE = 20  # people per ?leaderboard page
 MAX_AMOUNT = 10_000_000  # most XP to add or remove at once
 MAX_LEVEL = 1000  # highest level ?setlevel accepts
-TITLE = "🏆 Leaderboard"
-TABLE_WIDTH = 30  # letters across. Much wider and phones break the lines
 MANAGER_COMMANDS = {
     "addxp": "?addxp @someone 500",
     "removexp": "?removexp @someone 500",
@@ -60,8 +55,8 @@ class Levels:
         self.manager_id = whole_number("XP_MANAGER_ID", 0)  # 0: nobody
         self.channel_id = whole_number("LEVEL_UP_CHANNEL_ID", 0)  # 0: don't announce levels
         self.earned: dict[int, float] = {}  # user ID -> when they last got XP
-        # user ID -> {"name", "xp"}. The name is kept for ?leaderboard, because
-        # Discord doesn't tell the bot who everyone is after a restart.
+        # user ID -> {"name", "xp"}. The name isn't shown, but it
+        # says who is who when reading the file.
         self.people: dict[int, dict] = self._load()
 
     async def on_message(self, message: discord.Message) -> None:
@@ -117,23 +112,32 @@ class Levels:
             f"{xp - start:,} of {end - start:,} XP to level {level + 1} ({xp:,} in total)"
         )
 
-    def leaderboard(self, wanted: str, embeds: bool) -> str | discord.Embed:
-        """Handle "?leaderboard" and "?leaderboard 2". It's a card if `embeds` are allowed."""
-        ranking = self.ranking()
-        if not ranking:
+    def leaderboard(self, wanted: str) -> str | int:
+        """Read the page in "?leaderboard 2". Returns its number, or what to say instead."""
+        if not self.ranking():
             return "Nobody has earned any XP yet. Start talking."
-        pages = (len(ranking) + PAGE - 1) // PAGE
         page = parse(wanted) if wanted else 1
-        if page is None or not 1 <= page <= pages:
-            return f"Pick a page from 1 to {pages}, like `?leaderboard {pages}`."
+        if page is None or not 1 <= page <= self.pages():
+            return f"Pick a page from 1 to {self.pages()}, like `?leaderboard {self.pages()}`."
+        return page
+
+    def pages(self) -> int:
+        return max(1, -(-len(self.ranking()) // PAGE))
+
+    def card(self, guild: discord.Guild, page: int) -> discord.Embed:
+        """One page of the leaderboard."""
         first = (page - 1) * PAGE
-        people = [person for _, person in ranking[first:first + PAGE]]
-        text = table(people, first + 1)
-        footer = f"Page {page} of {pages}. See another with ?leaderboard {page % pages + 1}"
-        if not embeds:
-            return "\n".join([f"**{TITLE}**", text, *([f"-# {footer}"] if pages > 1 else [])])
-        card = discord.Embed(title=TITLE, description=text, color=COLOR)
-        return card.set_footer(text=footer) if pages > 1 else card
+        # Mentions inside a card don't ping anyone.
+        lines = [
+            f"{place}. <@{user_id}> {person['xp']:,}xp lvl {level_of(person['xp'])}"
+            for place, (user_id, person) in enumerate(self.ranking()[first:first + PAGE], first + 1)
+        ]
+        embed = discord.Embed(
+            title=f"Leaderboard for {discord.utils.escape_markdown(guild.name)}",
+            description="\n".join(lines) or "Nobody has any XP.",
+            color=discord.Color.blurple(),
+        )
+        return embed.set_footer(text=f"Page {page}/{self.pages()}")
 
     def is_manager(self, user_id: int) -> bool:
         return bool(self.manager_id) and user_id == self.manager_id
@@ -212,42 +216,40 @@ class Levels:
             log.error("Levels: could not save %s: %s", self.file, error)
 
 
-def table(people: list[dict], first: int) -> str:
-    """Line people up in columns, numbered from `first`.
+class Pages(discord.ui.View):
+    """The leaderboard's buttons. The page is read from the message itself, so
+    they keep working after the bot restarts."""
 
-    A code block, because an embed's own columns stack up on phones. Names go
-    last: emoji and other wide letters in them would push later columns over.
-    """
-    rows = [("#", "LVL", "XP")]
-    rows += [
-        (str(place), str(level_of(person["xp"])), f"{person['xp']:,}")
-        for place, person in enumerate(people, first)
-    ]
-    widths = [max(map(len, column)) for column in zip(*rows)]
-    room = max(8, TABLE_WIDTH - sum(widths) - 2 * len(widths))
-    names = ["NAME", *(fit(person["name"], room) for person in people)]
-    lines = [
-        "  ".join([*(cell.rjust(width) for cell, width in zip(row, widths)), name])
-        for row, name in zip(rows, names)
-    ]
-    return "\n".join(["```", *lines, "```"])
+    def __init__(self, page: int = 1, pages: int = 1):
+        super().__init__(timeout=None)
+        self.previous.disabled = page <= 1
+        self.number.label = f"Page {page}/{pages}"
+        self.next.disabled = page >= pages
 
+    @discord.ui.button(
+        label="Previous", style=discord.ButtonStyle.success, custom_id="redwood:leaderboard:previous"
+    )
+    async def previous(self, interaction: discord.Interaction, _) -> None:
+        await self._turn(interaction, -1)
 
-def fit(name: str, room: int) -> str:
-    """Make a name safe for a code block, and cut it to `room` letters across."""
-    name = "".join(c for c in name if unicodedata.category(c) not in ("Cc", "Cf"))
-    name = " ".join(name.replace("`", "'").split()) or "?"
-    if sum(map(letter_width, name)) <= room:
-        return name
-    while sum(map(letter_width, name)) > room - 1:
-        name = name[:-1]
-    return name.rstrip() + "…"
+    @discord.ui.button(disabled=True, label="Page", custom_id="redwood:leaderboard:number")
+    async def number(self, interaction: discord.Interaction, _) -> None:
+        """Only shows the page."""
 
+    @discord.ui.button(
+        label="Next", style=discord.ButtonStyle.success, custom_id="redwood:leaderboard:next"
+    )
+    async def next(self, interaction: discord.Interaction, _) -> None:
+        await self._turn(interaction, 1)
 
-def letter_width(letter: str) -> int:
-    if unicodedata.combining(letter):
-        return 0
-    return 2 if unicodedata.east_asian_width(letter) in "WF" else 1
+    async def _turn(self, interaction: discord.Interaction, step: int) -> None:
+        levels = interaction.client.levels
+        shown = re.match(r"Page (\d+)/", interaction.message.embeds[0].footer.text)
+        pages = levels.pages()
+        page = min(max(int(shown[1]) + step, 1), pages)
+        await interaction.response.edit_message(
+            embed=levels.card(interaction.guild, page), view=Pages(page, pages)
+        )
 
 
 def bold(name: str) -> str:

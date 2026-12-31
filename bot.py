@@ -212,7 +212,7 @@ class Redwood(commands.Bot):
         # So buttons on old messages keep working
         for view in (
             helpmenu.Buttons(), risk.LobbyButtons(), risk.TurnButtons(), monopoly.Controls(),
-            battleship.Controls(),
+            battleship.Controls(), levels.Pages(),
         ):
             self.add_view(view)
         self.monopoly.resume()
@@ -495,12 +495,14 @@ class Redwood(commands.Bot):
             before = self.levels.xp(target.id) if target else 0
             text = self.levels.manage(action, message.author.id, target, rest)
         elif action == "leaderboard":
-            embeds = message.channel.permissions_for(message.guild.me).embed_links
-            board = self.levels.leaderboard(rest, embeds)
-            if isinstance(board, discord.Embed):
-                await self.say(message, None, embed=board)
-                return
-            text = board
+            text = self.levels.leaderboard(rest)
+            if isinstance(text, int):  # a page to show
+                if message.channel.permissions_for(message.guild.me).embed_links:
+                    card = self.levels.card(message.guild, text)
+                    view = levels.Pages(text, self.levels.pages())
+                    await self.say(message, None, embed=card, view=view)
+                    return
+                text = "I need the **Embed Links** permission here."
         elif target is None and rest:
             text = "Try `?level` or `?level @someone`."
         else:
