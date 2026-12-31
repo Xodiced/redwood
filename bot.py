@@ -22,6 +22,7 @@ import battleship
 import bonk
 import brain as brain_module
 import cah
+import cleanup
 import connect4
 import context
 import eat
@@ -123,6 +124,7 @@ COMMANDS = {
     "uno": ("?uno", "Play UNO together, or against me. `?uno quit` leaves, `?uno stop` ends it", KINDS.quit_or_stop, "games"),
     "risk": ("?risk", "Conquer the world, against friends or bots. `?risk rules` explains how to play", KINDS.risk_move, "games"),
     "monopoly": ("?monopoly", "Buy property and bankrupt your friends, or bots. `?monopoly rules` explains how to play", KINDS.monopoly_move, "games"),
+    "cleanup": ("?cleanup @someone", "Delete someone's last 50 messages in this channel. Needs the Manage Messages permission", KINDS.person, "moderation"),
 }
 
 COIN_RIGHT = [
@@ -185,6 +187,7 @@ class Redwood(commands.Bot):
         self.trivia_channels: set[int] = set()  # channels with a question open
         self.wotd = WordOfTheDay(DATA_DIR / "wotd.json")
         self.judged: dict[tuple[int, int], float] = {}  # (channel, person) -> time
+        self.cleaning: set[int] = set()  # channels being cleaned up
         self.pvp_channels: set[int] = set()  # channels with a fight on
         # (command, channel ID) -> game, for Connect 4 and tic-tac-toe
         self.matches: dict[tuple[str, int], connect4.Match] = {}
@@ -359,6 +362,8 @@ class Redwood(commands.Bot):
             await self.ask_trivia(message, rest)
         elif action == "ship":
             await self.ship(message, rest)
+        elif action == "cleanup":
+            await self.clean_up(message, rest)
         elif action == "judge":
             await self.judge(message, rest)
         elif action == "pvp":
@@ -1013,6 +1018,36 @@ class Redwood(commands.Bot):
             await self.say(message, text)
         else:
             await self.say(message, text, file=discord.File(io.BytesIO(card), "ship.png"))
+
+    async def clean_up(self, message: "discord.Message | slash.Request", rest: str) -> None:
+        """Handle "?cleanup @someone"."""
+        channel = message.channel
+        if not channel.permissions_for(message.guild.me).send_messages:
+            return
+        if self.quip_limit.get_bucket(message).update_rate_limit():
+            return
+        problem = cleanup.why_not(channel, message.author, message.guild.me)
+        # Deleting can't be undone, so don't guess who was meant: take one
+        # mention and nothing else, or a reply.
+        target = find_target(message, rest) if re.fullmatch(r"(<@!?\d+>)?", rest) else None
+        if problem is None and target is None:
+            problem = "Whose messages? `?cleanup @someone`"
+        elif problem is None and channel.id in self.cleaning:
+            problem = "I'm already cleaning up in here. Give me a moment."
+        if problem:
+            await self.say(message, problem)
+            return
+        # Leave the command itself alone, and a slash command's "thinking" message.
+        start = message.interaction.id if isinstance(message, slash.Request) else message.id
+        self.cleaning.add(channel.id)
+        try:
+            result = await self.while_typing(
+                message,
+                lambda: cleanup.clean(channel, target, message.author, discord.Object(start)),
+            )
+        finally:
+            self.cleaning.discard(channel.id)
+        await self.say(message, result or "Discord isn't cooperating. Try again later.")
 
     async def judge(self, message: discord.Message, rest: str) -> None:
         """Handle "?judge @someone"."""
