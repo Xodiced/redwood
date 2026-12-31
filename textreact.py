@@ -17,6 +17,7 @@ import discord
 from discord import app_commands
 
 import context
+import limits
 import models
 import slash
 
@@ -132,8 +133,9 @@ async def choose(brain, subject: str) -> list[str]:
     today = date.today()
     if _used["day"] != today:
         _used.update(day=today, count=0)
-    if brain is not None and _used["count"] < daily_limit:
-        _used["count"] += 1
+    free = limits.lifted()
+    if brain is not None and (free or _used["count"] < daily_limit):
+        _used["count"] += not free
         answer = await brain._complete(
             PROMPT, [{"role": "user", "content": f"Subject: {subject}"}], models.TEXTREACT
         )

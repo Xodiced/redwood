@@ -8,6 +8,7 @@ from datetime import date
 import aiohttp
 
 import costs
+import limits
 from artist import Artist, DrawError, Rejected
 
 log = logging.getLogger("redwood.filmer")
@@ -140,6 +141,8 @@ class Filmer(Artist):
             return None
 
     def _take_slot(self, user_id: int) -> None:
+        if limits.is_manager(user_id):
+            return
         today = date.today().isoformat()
         if self.day != today:
             self.day, self.used = today, {}

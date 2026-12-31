@@ -16,6 +16,7 @@ from pathlib import Path
 import aiohttp
 
 import costs
+import limits
 import models
 import privacy
 
@@ -278,16 +279,19 @@ class Brain:
             system = f"{system}\n\n{privacy.RULE}"
         if self.used_up():
             return None  # so whoever asked uses their built-in replies
-        self.used += 1
-        self._save()
+        counts = not limits.lifted()  # the manager's don't
+        if counts:
+            self.used += 1
+            self._save()
         try:
             data = await self._ask(system, messages, model)
         except (aiohttp.ClientError, TimeoutError, ValueError) as error:
             log.warning("Claude request failed: %s: %s", type(error).__name__, error)
             return None
         if data is None:  # turned away, which is free
-            self.used = max(self.used - 1, 0)
-            self._save()
+            if counts:
+                self.used = max(self.used - 1, 0)
+                self._save()
             return None
         if data.get("stop_reason") == "refusal":
             return REFUSAL
@@ -338,11 +342,11 @@ class Brain:
     # The daily limit, which resets at midnight on the server's clock
 
     def used_up(self) -> bool:
-        """Whether today's answers have run out."""
+        """Whether today's answers have run out for whoever is asking."""
         today = date.today().isoformat()
         if self.day != today:
             self.day, self.used = today, 0
-        return self.used >= self.limit
+        return self.used >= self.limit and not limits.lifted()
 
     def _load(self) -> None:
         try:
