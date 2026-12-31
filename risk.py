@@ -1,4 +1,4 @@
-"""World conquest for ?risk, played by typing commands. The map is in risk_board.py.
+"""World conquest for ?risk, played with buttons or by typing. The map is in risk_board.py.
 
 Game holds the rules and knows nothing about Discord. Risk runs one game per
 channel, and saves them after every move so they survive a restart.
@@ -109,6 +109,10 @@ def clip(text: str) -> str:
     return discord.utils.escape_markdown(text.strip()[:40])
 
 
+def shorten(text: str, limit: int) -> str:
+    return text if len(text) <= limit else text[:max(limit - 1, 0)] + "…"
+
+
 def listed(names: list[str], word: str = "and") -> str:
     return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} {word} {names[-1]}"
 
@@ -147,6 +151,11 @@ class Game:
         self.winner: int | None = None
         self.moved_at = time.time()
         self.message_id = 0  # the newest board, whose buttons work
+        self.changes = 0  # goes up with every move, so old buttons can be told apart
+        self.news = ""  # what happened just before this turn
+        self.last = ""  # the latest thing done this turn
+        self.taken: list[str] = []  # territories taken this turn
+        self.wiped_out: list[str] = []  # and players knocked out
 
     # Saving
 
@@ -156,6 +165,9 @@ class Game:
     @classmethod
     def from_dict(cls, data: dict) -> "Game":
         game = cls(Player(0, ""))
+        # Games saved before the board had buttons don't have these.
+        for new in ("changes", "news", "last", "taken", "wiped_out"):
+            data.setdefault(new, getattr(game, new))
         if set(data) != set(vars(game)):
             raise ValueError("not a saved game")
         vars(game).update(data)
@@ -224,6 +236,7 @@ class Game:
         """Work out new armies. Returns a note if cards were traded in."""
         self.moved_at = time.time()
         self.conquered = False
+        self.last, self.taken, self.wiped_out = "", [], []
         if len(self.owned(self.turn)) >= self.target:
             self.winner = self.turn
             self.reserve = 0
@@ -326,6 +339,7 @@ class Game:
         self.land[source][1] -= left
         self.land[target] = [self.turn, left]
         self.conquered = True
+        self.taken.append(target)
         lines.append(f"🚩 **{target} is yours!** You lost {lost}, and {left} moved in.")
         continent = TERRITORIES[target][0]
         if continent in self.continents(self.turn):
@@ -334,6 +348,7 @@ class Game:
             loser = self.players[victim]
             loser.out = True
             lines.append(f"💀 {self.label(victim)} is out of the game!")
+            self.wiped_out.append(self.label(victim))
             if loser.cards:
                 lines.append(f"You take their cards ({len(loser.cards)}).")
                 self.current.cards += loser.cards
@@ -375,12 +390,16 @@ class Game:
                     queue.append(name)
         return seen - {source}
 
-    def trade(self) -> str:
-        """Trade in three cards that match, or one of each."""
+    def card_set(self) -> list[str] | None:
+        """Three of the current player's cards that match, or one of each."""
         cards = self.current.cards
         chosen = next(([kind] * 3 for kind in CARDS if cards.count(kind) >= 3), None)
         if chosen is None and all(kind in cards for kind in CARDS):
             chosen = list(CARDS)
+        return chosen
+
+    def trade(self) -> str:
+        cards, chosen = self.current.cards, self.card_set()
         if chosen is None:
             raise RiskError("You need three cards the same, or one of each.")
         for kind in chosen:
@@ -510,6 +529,34 @@ class Game:
             )
         return "\n".join(lines)
 
+    def attackers(self, target: str) -> list[str]:
+        """The current player's territories that could attack this one, biggest first."""
+        near = [t for t in TERRITORIES[target][2] if self.land[t][0] == self.turn and self.land[t][1] > 1]
+        return sorted(near, key=lambda t: -self.land[t][1])
+
+    def targets(self) -> list[str]:
+        """Everything the current player could attack, best odds first."""
+        found = [t for t in TERRITORIES if self.land[t][0] != self.turn and self.attackers(t)]
+        return sorted(found, key=lambda t: self.land[t][1] / (self.land[self.attackers(t)[0]][1] - 1))
+
+    def movable(self) -> list[str]:
+        """The current player's territories with armies that can go somewhere, biggest first."""
+        found = [t for t in self.owned(self.turn) if self.land[t][1] > 1 and self.reachable(t)]
+        return sorted(found, key=lambda t: -self.land[t][1])
+
+    def borders_first(self, names) -> list[str]:
+        return sorted(names, key=lambda t: (not self.enemies_near(t), t))
+
+    def recap(self) -> str:
+        """The current player's turn in a few lines, left behind when it's over."""
+        lines = [f"🌍 **RISK** · Round {self.round}"]
+        if self.news:
+            lines.append(shorten(self.news, 1000))
+        took = f"took {listed(self.taken)}" if self.taken else "took nothing"
+        lines.append(f"{self.label(self.turn)} {took}.")
+        lines += [f"💀 {name} was knocked out." for name in self.wiped_out]
+        return "\n".join(lines)[:2000]
+
     def goal(self) -> str:
         if self.conquest:
             return "Last one standing wins."
@@ -587,7 +634,7 @@ def picture(land: dict[str, list[int]]) -> bytes:
 # Running games in Discord
 
 RULES = f"""🌍 **How to play**
-Take turns to conquer the world. On your turn:
+Take turns to conquer the world. On your turn, use the buttons and menus under the map, or type:
 1. **Place** your new armies: `?risk place brazil 3`, or leave out the number to place them all
 2. **Attack** as often as you like: `?risk attack india from china`, or add a number to choose how many go
 3. **Move** armies once between your own territories: `?risk move china to india 4`. This ends your turn
@@ -621,9 +668,11 @@ class Risk:
         self.bot = bot
         self.file = file
         self.games: dict[int, Game] = {}  # channel ID -> game
+        self.posting: dict[int, asyncio.Lock] = {}  # channel ID -> held while posting a map
         # Games need more commands than the usual limit on witty replies.
         self.limit = commands.CooldownMapping.from_cooldown(20, 30, commands.BucketType.user)
         self._load()
+        bot.add_dynamic_items(Pick, Do)
 
     def _load(self) -> None:
         try:
@@ -692,7 +741,7 @@ class Risk:
         elif not game.started:
             await self._lobby_action(message, game, who, action, rest)
         elif action == "map":
-            await self._post_board(channel, game)
+            await self.show(channel, game)
         elif action in ("join", "bot", "start"):
             raise RiskError("The game's already going. Wait for the next one.")
         elif who is None or game.players[who].is_bot:
@@ -713,85 +762,130 @@ class Risk:
             await self._take_turn(message, game, action, rest)
 
     async def _take_turn(self, message, game: Game, action: str, rest: str) -> None:
-        won, ended = False, False
+        recap = self.act(game, action, rest)
+        await self.show(message.channel, game, recap)
+
+    def act(self, game: Game, action: str, rest: str = "") -> str | None:
+        """Do something on the current player's turn. If that ends the turn,
+        returns a recap of it, and the next person is up."""
+        ended = False
         if action == "place":
-            text = game.place(rest)
+            game.last = game.place(rest)
         elif action == "attack":
-            text, won = game.attack(rest)
+            game.last, _ = game.attack(rest)
         elif action == "trade":
             if not game.reserve:
                 raise RiskError("You can only trade cards before you finish placing. Next turn, then.")
-            text = f"{game.trade()} You have **{game.reserve}** to place."
+            game.last = game.trade()
         else:
-            text = game.move(rest) if action == "move" else "Turn over."
-            if note := game.end_turn():
-                text += f"\n{note}"
+            moved = game.move(rest) if action == "move" else ""
+            game.need_placed()
+            recap = "\n".join(filter(None, [game.recap(), moved]))
+            note = game.end_turn()
             ended = True
         game.moved_at = time.time()
-        if ended or game.winner is not None:
-            text = "\n".join([text, *self._play_bots(game)])
-            await self._reply(message, game, text)
-            await self._post_board(message.channel, game)
-        else:
-            self._save()
-            await self._reply(message, game, text, show=won)
+        if ended:
+            self._play_bots(game, note)
+            return recap
+        game.changes += 1
+        self._save()
+        return game.recap() if game.winner is not None else None
 
-    def _play_bots(self, game: Game) -> list[str]:
-        """Let the computer players go until it's somebody's turn, then save."""
-        news = []
+    def _play_bots(self, game: Game, *news: str) -> None:
+        """Let the computer players go until it's somebody's turn, then save.
+        What they did goes on the board, after any other news."""
+        told = [note for note in news if note]
         while game.winner is None and game.current.is_bot:
             if not any(not p.is_bot and not p.out for p in game.players):
                 break  # nobody left to play against
-            news.append(game.play_bot())
+            told.append(game.play_bot())
+        game.news = "\n".join(told)
+        game.changes += 1
         self._save()
-        return news
 
-    async def _reply(self, message, game: Game, text: str, show: bool = False) -> None:
-        extras = {}
-        if show:
-            extras["file"] = await self._draw(game)
-        await self.bot.say(message, text[:2000], **extras)
+    def _lock(self, channel_id: int) -> asyncio.Lock:
+        """Keeps maps in order when moves come in quickly."""
+        return self.posting.setdefault(channel_id, asyncio.Lock())
+
+    async def show(self, channel, game: Game, recap: str | None = None, press=None, step: tuple = ()) -> None:
+        """Show the map after a change. There's only ever one, so:
+        - a button press updates it where it is
+        - a typed command moves it to the bottom of the chat
+        - the end of a turn (when there's a recap) starts a new one, and the
+          recap is what's left of the old one"""
+        async with self._lock(channel.id):
+            if press is not None and recap is None and game.message_id == press.message.id:
+                try:
+                    await press.edit_original_response(
+                        content=self.board_text(game), attachments=[await self._draw(game)],
+                        view=TurnButtons(game, step),
+                    )
+                    return
+                except discord.HTTPException as error:
+                    log.warning("Could not update the board in #%s: %s", channel, error)
+            await self._send_board(channel, game, recap)
 
     async def _draw(self, game: Game) -> discord.File:
         land = {name: list(held) for name, held in game.land.items()}
         # In another thread, so the rest of the bot isn't held up.
         return discord.File(io.BytesIO(await asyncio.to_thread(picture, land)), "risk.png")
 
-    async def _post_board(self, channel, game: Game) -> None:
-        """Show the map and whose turn it is, or how it ended."""
-        people_left = any(not p.is_bot and not p.out for p in game.players)
-        over = game.winner is not None or not people_left
-        lines = [f"🌍 **RISK** · Round {game.round}", game.table()]
+    def is_over(self, game: Game) -> bool:
+        return game.winner is not None or not any(not p.is_bot and not p.out for p in game.players)
+
+    def board_text(self, game: Game) -> str:
+        """Whose turn it is and what they can do, or how the game ended."""
+        top = f"🌍 **RISK** · Round {game.round}\n{game.table()}\n"
+        lines = []
         if game.winner is not None:
             champion = game.players[game.winner]
             taunt = "I'd say good game, but it wasn't." if champion.is_bot else "Bow before your new ruler."
-            lines.append(f"\n🏆 {game.label(game.winner)} **rules the world!** {taunt}")
-        elif over:
-            lines.append("\n💀 No humans left. The machines will take it from here.")
+            lines.append(f"🏆 {game.label(game.winner)} **rules the world!** {taunt}")
+        elif self.is_over(game):
+            lines.append("💀 No humans left. The machines will take it from here.")
         else:
-            player = game.current
-            orders = (
-                f"place your **{game.reserve}** armies with `?risk place {self._example(game)}`"
-                if game.reserve else "attack, move or type `?risk end`"
-            )
-            lines.append(f"\n<@{player.id}>, it's your turn: {orders}")
-            if player.cards and game.reserve:
-                lines.append(f"🎴 You have {len(player.cards)} cards. See `?risk cards`.")
+            if game.reserve:
+                todo = f"place your **{game.reserve}** armies. Pick a territory below, or type `?risk place {self._example(game)}`"
+            elif game.targets():
+                todo = "attack, move armies once, or end your turn"
+            else:
+                todo = "you have nothing left to attack with, so move armies once or end your turn"
+            lines.append(f"<@{game.current.id}>, it's your turn: {todo}.")
+            if game.reserve and game.card_set():
+                lines.append(f"🎴 You can trade a set of cards for **{game.set_value()}** more armies.")
             lines.append(f"-# {game.goal()} `?risk rules` explains everything.")
+        bottom = "\n".join(lines)
+        happened = shorten(game.last or game.news, 1990 - len(top) - len(bottom))
+        return "\n".join(filter(None, [top, happened and f"{happened}\n", bottom]))[:2000]
+
+    async def _send_board(self, channel, game: Game, recap: str | None) -> None:
+        """Post a new board, and clear up the old one."""
+        over = self.is_over(game)
         if over and self.games.get(channel.id) is game:
             self._close(channel.id)
+        # Only ping at the start of a turn
+        ping = recap is not None and not over
         try:
             sent = await channel.send(
-                "\n".join(lines)[:2000], file=await self._draw(game),
-                allowed_mentions=discord.AllowedMentions(everyone=False, roles=False, users=True),
-                **({} if over else {"view": TurnButtons()}),
+                self.board_text(game), file=await self._draw(game),
+                allowed_mentions=discord.AllowedMentions(everyone=False, roles=False, users=ping),
+                **({} if over else {"view": TurnButtons(game)}),
             )
         except discord.HTTPException as error:
             log.warning("Could not show the board in #%s: %s", channel, error)
             return
-        game.message_id = sent.id
-        if not over:
-            self._save()
+        old, game.message_id = game.message_id, sent.id
+        self._save()
+        if not old:
+            return
+        message = channel.get_partial_message(old)
+        try:
+            if recap is None:
+                await message.delete()
+            else:
+                await message.edit(attachments=[], view=None, **({"content": recap} if recap else {}))
+        except discord.HTTPException as error:
+            log.warning("Could not clear the old map in #%s: %s", channel, error)
 
     @staticmethod
     def _example(game: Game) -> str:
@@ -806,14 +900,17 @@ class Risk:
         player = game.players[who]
         if player.out:
             raise RiskError("You're already out. There's nothing left to quit.")
+        recap = game.recap() if game.turn == who else None
         player.is_bot = True
         text = f"🏳️ {game.label(who)} surrendered, so I'm in charge of their armies now."
-        their_turn = game.turn == who
-        news = self._play_bots(game) if their_turn else []
+        if recap:
+            self._play_bots(game, text)
+            await self.show(message.channel, game, recap)
+            return
         self._save()
-        await self._reply(message, game, "\n".join([text, *news]))
-        if their_turn or not any(not p.is_bot and not p.out for p in game.players):
-            await self._post_board(message.channel, game)
+        await self.bot.say(message, text)
+        if self.is_over(game):
+            await self.show(message.channel, game)
 
     async def _skip(self, message, game: Game) -> None:
         if game.number(message.author.id) == game.turn:
@@ -823,11 +920,10 @@ class Risk:
             ready = int(game.moved_at + SKIP_MINUTES * 60)
             raise RiskError(f"Give {game.label(game.turn)} a chance. You can skip them <t:{ready}:R>.")
         text = f"⏭️ Skipped {game.label(game.turn)}. I placed their armies for them."
+        recap = game.recap()
         game.place_for()
-        if note := game.end_turn():
-            text += f"\n{note}"
-        await self._reply(message, game, "\n".join([text, *self._play_bots(game)]))
-        await self._post_board(message.channel, game)
+        self._play_bots(game, text, game.end_turn())
+        await self.show(message.channel, game, recap)
 
     # The lobby
 
@@ -835,7 +931,7 @@ class Risk:
         people = "\n".join(f"• {p.name}" for p in game.players)
         return (
             f"🌍 **RISK** Started by **{game.players[0].name}**\n{people}\n\n"
-            f"Conquer the world with `?risk` commands. 2 to {MAX_PLAYERS} players, and bots count.\n"
+            f"Conquer the world with buttons or `?risk` commands. 2 to {MAX_PLAYERS} players, and bots count.\n"
             "**Start** plays until someone holds enough of the map. **Conquest** goes on until one "
             "player is left, which takes a lot longer.\n"
             "-# Prefer typing? `?risk join`, `?risk bot`, `?risk start` and `?risk start conquest`"
@@ -895,14 +991,8 @@ class Risk:
         game.begin()
 
     async def _begin(self, channel, game: Game) -> None:
-        news = self._play_bots(game)
-        if news:
-            try:
-                await channel.send("\n".join(["🌍 And so it begins.", *news])[:2000],
-                                   allowed_mentions=discord.AllowedMentions.none())
-            except discord.HTTPException as error:
-                log.warning("Could not post in #%s: %s", channel, error)
-        await self._post_board(channel, game)
+        self._play_bots(game)
+        await self.show(channel, game, "")
 
 
 def new_player(user) -> Player:
@@ -975,8 +1065,186 @@ class LobbyButtons(Buttons):
         await self._start(interaction, True)
 
 
+PICKS = 25  # the most a Discord menu can hold
+PLACES = list(TERRITORIES)  # buttons know territories by their number here
+
+
+def spot(name: str) -> int:
+    return PLACES.index(name)
+
+
+async def press(interaction: discord.Interaction, version: int, action: str = "", rest: str = "",
+                step: tuple = (), then=None) -> None:
+    """Handle a press of the buttons on the board. Does `action` if there is
+    one, then shows `step`, or whatever then(game) returns."""
+    risk = interaction.client.risk
+    # Discord allows 3 seconds, and the map might be waiting for another one.
+    await interaction.response.defer()
+    try:
+        game = risk.games.get(interaction.channel_id)
+        if game is None or game.message_id != interaction.message.id:
+            raise RiskError("That one's out of date. Type `?risk` for the latest.")
+        if interaction.user.id != game.current.id:
+            raise RiskError(f"It's {game.label(game.turn)}'s turn.")
+        if game.changes != version:  # pressed twice, or before the board caught up
+            return
+        if action:
+            recap = risk.act(game, action, rest)
+            await risk.show(interaction.channel, game, recap, interaction, then(game) if then and recap is None else ())
+            return
+        async with risk._lock(interaction.channel_id):
+            if game.changes == version and game.message_id == interaction.message.id:
+                await interaction.edit_original_response(view=TurnButtons(game, step))
+    except RiskError as error:
+        await interaction.followup.send(str(error)[:2000], ephemeral=True)
+    except discord.HTTPException as error:
+        log.warning("Could not answer a button in #%s: %s", interaction.channel, error)
+
+
+class Pick(discord.ui.DynamicItem[discord.ui.Select],
+           template=r"redwood:risk:pick:(?P<version>\d+):(?P<kind>place|attack|from|to)(?P<extra>\d*)"):
+    """A menu of territories. Choosing one shows the buttons for it."""
+
+    def __init__(self, version: int, kind: str, extra: str = "", hint: str = "", options=None, row: int = 0):
+        self.version, self.kind, self.extra = version, kind, extra
+        super().__init__(discord.ui.Select(
+            custom_id=f"redwood:risk:pick:{version}:{kind}{extra}", placeholder=hint or None,
+            options=options or [discord.SelectOption(label="-")], row=row,
+        ))
+
+    @classmethod
+    async def from_custom_id(cls, interaction, item, match):
+        return cls(int(match["version"]), match["kind"], match["extra"])
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        chosen = int(interaction.data["values"][0])
+        step = (self.kind, int(self.extra), chosen) if self.extra else (self.kind, chosen)
+        await press(interaction, self.version, step=step)
+
+
+class Do(discord.ui.DynamicItem[discord.ui.Button],
+         template=r"redwood:risk:do:(?P<version>\d+):(?P<action>[a-z]+):(?P<numbers>[\d-]*)"):
+    """A button that does something on your turn."""
+
+    def __init__(self, version: int, action: str, *numbers: int, label: str = "-", emoji=None,
+                 style=discord.ButtonStyle.secondary, row: int | None = None):
+        self.version, self.action, self.numbers = version, action, numbers
+        super().__init__(discord.ui.Button(
+            label=label, emoji=emoji, style=style, row=row,
+            custom_id=f"redwood:risk:do:{version}:{action}:{'-'.join(map(str, numbers))}",
+        ))
+
+    @classmethod
+    async def from_custom_id(cls, interaction, item, match):
+        return cls(int(match["version"]), match["action"], *map(int, filter(None, match["numbers"].split("-"))))
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        rest, then, numbers = "", None, self.numbers
+        if self.action in ("moving", "back"):
+            await press(interaction, self.version, step=("moving",) if self.action == "moving" else ())
+            return
+        if self.action == "place":
+            where, count = numbers
+            rest = f"{PLACES[where]} {count}"
+            then = lambda game: ("place", where) if game.reserve else ()
+        elif self.action == "attack":
+            source, target, count = numbers
+            # No number means retreat once outnumbered
+            rest = f"{PLACES[target]} from {PLACES[source]}" + (f" {count}" if count else "")
+            then = lambda game: ("attack", target) if game.land[PLACES[target]][0] != game.turn else ()
+        elif self.action == "move":
+            source, target, count = numbers
+            rest = f"{PLACES[source]} to {PLACES[target]} {count}"
+        await press(interaction, self.version, self.action, rest, then=then)
+
+
+def amounts(most: int) -> list[int]:
+    return sorted({1, max(1, most // 2), most})
+
+
 class TurnButtons(Buttons):
-    @discord.ui.button(label="My land", emoji="🪖", style=discord.ButtonStyle.primary, custom_id="redwood:risk:land")
+    """Everything under the map. `step` is what the player has picked so far:
+    ("place", where), ("attack", target), ("moving",), ("from", source) or
+    ("to", source, target)."""
+
+    def __init__(self, game: Game | None = None, step: tuple = ()):
+        super().__init__()
+        if game is None:  # only used to keep the bottom row working after a restart
+            return
+        kind, picked = (step[0], step[1:]) if step else ("", ())
+        if game.reserve:
+            self._placing(game, *(picked if kind == "place" else ()))
+        elif kind in ("moving", "from", "to"):
+            self._moving(game, *picked)
+        else:
+            self._attacking(game, *(picked if kind == "attack" else ()))
+
+    def _menu(self, game: Game, kind: str, hint: str, names: list[str], about, chosen=None, extra="", row=0) -> None:
+        if len(names) > PICKS:
+            hint += " (type for the rest)"
+            if chosen is not None and PLACES[chosen] not in names[:PICKS]:
+                names = [PLACES[chosen], *names]
+        self.add_item(Pick(game.changes, kind, extra, hint, [
+            discord.SelectOption(
+                label=f"{name} ({game.land[name][1]})", value=str(spot(name)),
+                description=shorten(about(name), 100), default=spot(name) == chosen,
+            ) for name in names[:PICKS]
+        ], row))
+
+    def _placing(self, game: Game, where: int | None = None) -> None:
+        def about(name: str) -> str:
+            near = game.enemies_near(name)
+            return "Next to " + ", ".join(f"{t} ({game.land[t][1]})" for t in near) if near else "Safe"
+
+        self._menu(game, "place", "Place armies in…", game.borders_first(game.owned(game.turn)), about, where)
+        if where is not None:
+            for count in amounts(game.reserve):
+                label = f"Place all {count}" if count == game.reserve else f"Place {count}"
+                self.add_item(Do(game.changes, "place", where, count, label=label,
+                                 style=discord.ButtonStyle.success, row=1))
+        if game.card_set():
+            self.add_item(Do(game.changes, "trade", label=f"Trade cards for {game.set_value()} armies",
+                             emoji="🎴", style=discord.ButtonStyle.primary, row=3))
+
+    def _attacking(self, game: Game, target: int | None = None) -> None:
+        def about(name: str) -> str:
+            return f"{game.players[game.land[name][0]].name}. From " + ", ".join(
+                f"{t} ({game.land[t][1]})" for t in game.attackers(name))
+
+        if targets := game.targets():
+            if target is not None and PLACES[target] not in targets:
+                target = None
+            self._menu(game, "attack", "Attack…", targets, about, target)
+        if target is not None:
+            defending = game.land[PLACES[target]][1]
+            for source in game.attackers(PLACES[target])[:5]:
+                spare = game.land[source][1] - 1
+                risky = spare < defending
+                self.add_item(Do(
+                    game.changes, "attack", spot(source), target, spare if risky else 0,
+                    label=f"{source}: {spare} v {defending}" + (" (outnumbered)" if risky else ""),
+                    emoji="⚔️", style=discord.ButtonStyle.secondary if risky else discord.ButtonStyle.danger, row=1,
+                ))
+        if game.movable():
+            self.add_item(Do(game.changes, "moving", label="Move armies", emoji="🚚", row=3))
+        self.add_item(Do(game.changes, "end", label="End turn", emoji="✅", style=discord.ButtonStyle.primary, row=3))
+
+    def _moving(self, game: Game, source: int | None = None, target: int | None = None) -> None:
+        self._menu(game, "from", "Move armies from…", game.movable(), lambda t: "On the border" if game.enemies_near(t) else "Safe", source)
+        if source is not None:
+            def about(name: str) -> str:
+                near = game.enemies_near(name)
+                return "Next to " + ", ".join(f"{t} ({game.land[t][1]})" for t in near) if near else "Safe"
+
+            self._menu(game, "to", "…to (this ends your turn)", game.borders_first(game.reachable(PLACES[source])),
+                       about, target, extra=str(source), row=1)
+        if target is not None:
+            for count in amounts(game.land[PLACES[source]][1] - 1):
+                self.add_item(Do(game.changes, "move", source, target, count, label=f"Move {count} and end turn",
+                                 style=discord.ButtonStyle.success, row=2))
+        self.add_item(Do(game.changes, "back", label="Back", row=3))
+
+    @discord.ui.button(label="My land", emoji="🪖", style=discord.ButtonStyle.secondary, custom_id="redwood:risk:land", row=4)
     async def land(self, interaction: discord.Interaction, _) -> None:
         game = game_of(interaction)
         who = game.number(interaction.user.id)
@@ -984,7 +1252,7 @@ class TurnButtons(Buttons):
             raise RiskError("You don't have any land in this game.")
         await whisper(interaction, game.my_land(who))
 
-    @discord.ui.button(label="My cards", emoji="🎴", style=discord.ButtonStyle.secondary, custom_id="redwood:risk:cards")
+    @discord.ui.button(label="My cards", emoji="🎴", style=discord.ButtonStyle.secondary, custom_id="redwood:risk:cards", row=4)
     async def cards(self, interaction: discord.Interaction, _) -> None:
         game = game_of(interaction)
         who = game.number(interaction.user.id)
@@ -992,6 +1260,6 @@ class TurnButtons(Buttons):
             raise RiskError("You're not in this game.")
         await whisper(interaction, game.my_cards(who))
 
-    @discord.ui.button(label="How to play", emoji="❔", style=discord.ButtonStyle.secondary, custom_id="redwood:risk:rules")
+    @discord.ui.button(label="How to play", emoji="❔", style=discord.ButtonStyle.secondary, custom_id="redwood:risk:rules", row=4)
     async def rules(self, interaction: discord.Interaction, _) -> None:
         await whisper(interaction, RULES)
