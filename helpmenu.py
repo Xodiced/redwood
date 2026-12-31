@@ -55,7 +55,10 @@ class Menu:
         """Slash commands that don't have a "?" version."""
         return [
             f"`/{command.name}`: {command.description}"
-            for command in sorted(self.bot.tree.get_commands(), key=lambda c: c.name)
+            for command in sorted(
+                self.bot.tree.get_commands(type=discord.AppCommandType.chat_input),
+                key=lambda c: c.name,
+            )
             if command.name not in self.commands
         ]
 

@@ -89,8 +89,9 @@ COMMANDS = {
     "textreact": (
         "?textreact subject",
         "Cover a message in emojis about something, like `?textreact animals`. Reply to "
-        "the message you want, or I'll use the last one",
-        KINDS.text, "people",
+        "the message you want, or right-click it (hold it on a phone) and pick Apps > "
+        "React with emojis. Otherwise I'll use the last one",
+        KINDS.subject_and_message, "people",
     ),
     "ship": ("?ship @someone [@someone else]", "See how well two people match", KINDS.two_people, "people"),
     "judge": ("?judge @someone", "Put them on trial for their last 20 messages here", KINDS.person, "people"),
@@ -1539,6 +1540,7 @@ def main() -> None:
         print("XP_MANAGER_ID is not set: nobody can use ?addxp and the like", file=sys.stderr)
     bot.tree.add_command(ping)
     bot.tree.add_command(about)
+    bot.tree.add_command(textreact.menu)
     for command in slash.build(COMMANDS):
         bot.tree.add_command(command)
     if brain is not None:

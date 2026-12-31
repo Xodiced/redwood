@@ -24,7 +24,7 @@ HelpCategory = Literal[tuple(HELP_CATEGORIES)]
 class Request:
     """A slash command dressed up as a message, so existing code can use it."""
 
-    reference = None
+    reference = None  # the message being replied to. run() can set it
     type = discord.MessageType.default
 
     def __init__(self, interaction: discord.Interaction, people: list[discord.Member]):
@@ -50,11 +50,14 @@ class Request:
 
 async def run(
     interaction: discord.Interaction, action: str, rest: str = "",
-    *people: discord.Member | None,
+    *people: discord.Member | None, reply_to: int | None = None,
 ) -> None:
-    """Run a command as if it had been typed in chat, mentioning `people`."""
+    """Run a command as if it had been typed in chat, mentioning `people`.
+    `reply_to` is the ID of a message in this channel to reply to."""
     bot = interaction.client
     request = Request(interaction, [person for person in people if person])
+    if reply_to:
+        request.reference = SimpleNamespace(message_id=reply_to, resolved=None)
     problem = None
     if interaction.guild is None or interaction.channel is None:
         problem = "That only works in a server channel."
@@ -67,8 +70,9 @@ async def run(
         await interaction.response.send_message(problem, ephemeral=True)
         return
 
-    # Discord wants an answer within 3 seconds, so say "thinking" first.
-    await interaction.response.defer()
+    # Discord wants an answer within 3 seconds, so say "thinking" first. The
+    # pop-up boxes need to be told to; slash commands do it anyway.
+    await interaction.response.defer(thinking=True)
     names = {i: await name_of(request.guild, int(i)) for i in re.findall(r"<@!?(\d+)>", rest)}
     clean = re.sub(r"<@!?(\d+)>", lambda m: names[m[1]], rest)
     shown = " ".join(f"@{person.display_name}" for person in request.mentions)
@@ -171,6 +175,43 @@ def text(action: str):
         await run(interaction, action, text)
 
     return callback
+
+
+def subject_and_message(action: str):
+    @app_commands.describe(
+        subject="What the emojis should be about",
+        message="A link to the message: its menu > Copy Message Link. Leave it out for the last one",
+    )
+    async def callback(
+        interaction: discord.Interaction, subject: app_commands.Range[str, 1, 100],
+        message: Optional[app_commands.Range[str, 1, 200]] = None,
+    ) -> None:
+        try:
+            chosen = message_id(message, interaction.channel_id) if message else None
+        except ValueError as error:
+            await interaction.response.send_message(str(error), ephemeral=True)
+            return
+        await run(interaction, action, subject, reply_to=chosen)
+
+    return callback
+
+
+def message_id(link: str, channel_id: int) -> int:
+    """Read a message's ID from its link, or from the bare ID. Raises
+    ValueError, with something to tell the person, if it can't be used."""
+    link = link.strip().strip("<>")
+    if re.fullmatch(r"[0-9]{15,20}", link):
+        return int(link)
+    parts = re.fullmatch(
+        r"https?://(?:\w+\.)?discord(?:app)?\.com/channels/[0-9]+/([0-9]{15,20})/([0-9]{15,20})/?", link
+    )
+    if parts is None:
+        raise ValueError(
+            "That's not a message link. Open the message's menu and pick **Copy Message Link**."
+        )
+    if int(parts[1]) != channel_id:
+        raise ValueError("That message is in another channel. Use the command over there.")
+    return int(parts[2])
 
 
 def host(action: str):
@@ -361,7 +402,7 @@ KINDS = SimpleNamespace(
     fighters=fighters, help_topic=help_topic, risk_move=risk_move,
     monopoly_move=monopoly_move, battleship_move=battleship_move, maybe_person=maybe_person,
     person_and_amount=person_and_amount, person_and_level=person_and_level, page=page,
-    host=host,
+    host=host, subject_and_message=subject_and_message,
 )
 
 

@@ -2,6 +2,9 @@
 
 Claude picks the emojis, so any subject works. The lists here cover for Claude
 when it can't be reached, or once the day's limit is used up.
+
+There's also "React with emojis" in the Apps part of a message's menu, since a
+slash command can't be a reply.
 """
 
 import logging
@@ -11,8 +14,10 @@ from datetime import date
 
 import aiohttp
 import discord
+from discord import app_commands
 
 import context
+import slash
 
 log = logging.getLogger("redwood.textreact")
 
@@ -108,7 +113,7 @@ async def find_message(message, before) -> discord.Message:
         if message.reference is not None:
             original = await context.fetch(message)
             if not isinstance(original, discord.Message):
-                raise ReactError("I can't find the message you're replying to.")
+                raise ReactError("I can't find that message.")
             # Get it again, for the reactions it has now.
             return await channel.fetch_message(original.id)
         async for earlier in channel.history(limit=LOOK_BACK, before=before):
@@ -199,3 +204,25 @@ async def run(brain, message, subject: str, before) -> str | None:
             return "I couldn't add anything new to that message."
         return "Discord won't let me react to that message."
     return None
+
+
+class Ask(discord.ui.Modal, title="React with emojis"):
+    """The box that asks for a subject, after someone picks a message."""
+
+    subject = discord.ui.Label(
+        text="What should they be about?",
+        component=discord.ui.TextInput(placeholder="animals", max_length=MAX_SUBJECT),
+    )
+
+    def __init__(self, message_id: int):
+        super().__init__()
+        self.message_id = message_id
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        subject = self.subject.component.value.strip()
+        await slash.run(interaction, "textreact", subject, reply_to=self.message_id)
+
+
+@app_commands.context_menu(name="React with emojis")
+async def menu(interaction: discord.Interaction, message: discord.Message) -> None:
+    await interaction.response.send_modal(Ask(message.id))
