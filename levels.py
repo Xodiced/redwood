@@ -24,6 +24,7 @@ import discord
 log = logging.getLogger("redwood")
 
 PAGE = 20  # people per ?leaderboard page
+MEDALS = {1: "🥇 ", 2: "🥈 ", 3: "🥉 "}
 MAX_AMOUNT = 10_000_000  # most XP to add or remove at once
 MAX_LEVEL = 1000  # highest level ?setlevel accepts
 MANAGER_COMMANDS = {
@@ -129,7 +130,7 @@ class Levels:
         first = (page - 1) * PAGE
         # Mentions inside a card don't ping anyone.
         lines = [
-            f"{place}. <@{user_id}> {person['xp']:,}xp lvl {level_of(person['xp'])}"
+            f"{place}. {MEDALS.get(place, '')}<@{user_id}> {person['xp']:,}xp lvl {level_of(person['xp'])}"
             for place, (user_id, person) in enumerate(self.ranking()[first:first + PAGE], first + 1)
         ]
         embed = discord.Embed(
