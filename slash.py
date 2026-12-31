@@ -12,6 +12,7 @@ import discord
 from discord import app_commands
 
 from helpmenu import CATEGORIES as HELP_CATEGORIES
+from levels import MAX_AMOUNT, MAX_LEVEL
 from trivia import CATEGORIES
 
 Topic = app_commands.Range[str, 1, 200]
@@ -118,6 +119,48 @@ def person(action: str):
     @app_commands.describe(person="Who to pick")
     async def callback(interaction: discord.Interaction, person: discord.Member) -> None:
         await run(interaction, action, "", person)
+
+    return callback
+
+
+def maybe_person(action: str):
+    @app_commands.describe(person="Who to look up. Leave it out for yourself")
+    async def callback(
+        interaction: discord.Interaction, person: Optional[discord.Member] = None
+    ) -> None:
+        await run(interaction, action, "", person)
+
+    return callback
+
+
+def person_and_amount(action: str):
+    @app_commands.describe(person="Who to pick", amount="How much XP")
+    async def callback(
+        interaction: discord.Interaction, person: discord.Member,
+        amount: app_commands.Range[int, 1, MAX_AMOUNT],
+    ) -> None:
+        await run(interaction, action, str(amount), person)
+
+    return callback
+
+
+def person_and_level(action: str):
+    @app_commands.describe(person="Who to pick", level="Their new level. 0 starts them over")
+    async def callback(
+        interaction: discord.Interaction, person: discord.Member,
+        level: app_commands.Range[int, 0, MAX_LEVEL],
+    ) -> None:
+        await run(interaction, action, str(level), person)
+
+    return callback
+
+
+def page(action: str):
+    @app_commands.describe(page="Leave it out for the top 10")
+    async def callback(
+        interaction: discord.Interaction, page: Optional[app_commands.Range[int, 1, 1000]] = None
+    ) -> None:
+        await run(interaction, action, str(page or ""))
 
     return callback
 
@@ -316,7 +359,9 @@ KINDS = SimpleNamespace(
     stop_only=stop_only, heads_or_tails=heads_or_tails,
     text_and_language=text_and_language, two_people=two_people,
     fighters=fighters, help_topic=help_topic, risk_move=risk_move,
-    monopoly_move=monopoly_move, battleship_move=battleship_move, host=host,
+    monopoly_move=monopoly_move, battleship_move=battleship_move, maybe_person=maybe_person,
+    person_and_amount=person_and_amount, person_and_level=person_and_level, page=page,
+    host=host,
 )
 
 

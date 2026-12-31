@@ -30,6 +30,7 @@ import fortune
 import helpmenu
 import jeopardy
 import judge
+import levels
 import monopoly
 import nslookup
 import pvp
@@ -98,6 +99,11 @@ COMMANDS = {
     "fortune": ("?fortune", "Crack open a fortune cookie", KINDS.nothing, "tools"),
     "alive": ("?alive example.com", "Ping a website or IP address 5 times to see if it's up. Once every 5 minutes each", KINDS.host, "tools"),
     "nslookup": ("?nslookup example.com", "Get the IP address of a domain, or the domain of an IP address, like `?nslookup 1.1.1.1`", KINDS.host, "tools"),
+    "level": ("?level [@someone]", "See your level, or someone else's", KINDS.maybe_person, "levels"),
+    "leaderboard": ("?leaderboard [page]", "Everyone's level, from highest to lowest", KINDS.page, "levels"),
+    "addxp": ("?addxp @someone amount", "Give someone XP. XP manager only", KINDS.person_and_amount, "levels"),
+    "removexp": ("?removexp @someone amount", "Take XP away from someone. XP manager only", KINDS.person_and_amount, "levels"),
+    "setlevel": ("?setlevel @someone level", "Put someone on a level, or on 0 to start them over. XP manager only", KINDS.person_and_level, "levels"),
     "flipacoin": ("?flipacoin [heads or tails]", "Flip a coin, and call it if you dare", KINDS.heads_or_tails, "games"),
     "trivia": ("?trivia [category]", "A quiz question for everyone. `?trivia list` shows the categories", KINDS.category, "games"),
     "wouldyourather": ("?wouldyourather [topic]", "An impossible choice. Everyone votes", KINDS.topic, "games"),
@@ -187,6 +193,7 @@ class Redwood(commands.Bot):
         self.cah_parties: dict[int, cah.Party] = {}  # channel ID -> game
         self.uno_tables: dict[int, Table] = {}  # channel ID -> game
         self.pinged: dict[int, float] = {}  # user ID -> when they can use ?alive again
+        self.levels = levels.Levels(self, DATA_DIR / "levels.json")
         self.battleship = battleship.Battleship(self, DATA_DIR / "battleship.json")
         self.risk = risk.Risk(self, DATA_DIR / "risk.json")
         self.monopoly = monopoly.Monopoly(self, DATA_DIR / "monopoly.json")
@@ -283,6 +290,7 @@ class Redwood(commands.Bot):
                 message.clean_content[command.end():].strip(),
             )
             return
+        await self.levels.on_message(message)
         board = self.hangman_boards.get(message.channel.id)
         if board and await board.guess(message.content, display_name(message)):
             return
@@ -327,6 +335,8 @@ class Redwood(commands.Bot):
             await self.tell_fortune(message)
         elif action == "news":
             await self.show_news(message, clean)
+        elif action in ("level", "leaderboard", *levels.MANAGER_COMMANDS):
+            await self.show_levels(message, action, rest)
         elif action == "flipacoin":
             await self.flip_a_coin(message, rest.lower())
         elif action == "wotd":
@@ -461,6 +471,30 @@ class Redwood(commands.Bot):
             else:
                 reply = quips.roast(name)
         await self.say(message, reply)
+
+    async def show_levels(self, message: discord.Message, action: str, rest: str) -> None:
+        """Handle ?level, ?leaderboard, ?addxp, ?removexp and ?setlevel."""
+        if not message.channel.permissions_for(message.guild.me).send_messages:
+            return
+        limited = self.quip_limit.get_bucket(message).update_rate_limit()
+        managing = action in levels.MANAGER_COMMANDS
+        # The XP manager may have several people to do in a row.
+        if limited and not (managing and self.levels.is_manager(message.author.id)):
+            return
+        target = find_target(message, rest)
+        if managing:
+            before = self.levels.xp(target.id) if target else 0
+            text = self.levels.manage(action, message.author.id, target, rest)
+        elif action == "leaderboard":
+            text = self.levels.leaderboard(rest)
+        elif target is None and rest:
+            text = "Try `?level` or `?level @someone`."
+        else:
+            text = self.levels.show(target or message.author)
+        await self.say(message, text)
+        # Not for ?setlevel, so importing levels from another bot doesn't flood the channel.
+        if target and action in ("addxp", "removexp"):
+            await self.levels.celebrate(target, before, self.levels.xp(target.id))
 
     def remember_command(self, message_id: int, command: str) -> None:
         """Note which slash command a message answers, for later replies."""
@@ -1379,6 +1413,10 @@ def main() -> None:
         bot.starboard = Starboard(bot, int(board_id), DATA_DIR / "starboard.json")
     else:
         print("STARBOARD_CHANNEL_ID is not set: the starboard is switched off", file=sys.stderr)
+    if not bot.levels.channel_id:
+        print("LEVEL_UP_CHANNEL_ID is not set: not announcing new levels", file=sys.stderr)
+    if not bot.levels.manager_id:
+        print("XP_MANAGER_ID is not set: nobody can use ?addxp and the like", file=sys.stderr)
     bot.tree.add_command(ping)
     bot.tree.add_command(about)
     for command in slash.build(COMMANDS):
