@@ -31,6 +31,7 @@ import helpmenu
 import jeopardy
 import judge
 import monopoly
+import nslookup
 import pvp
 import quips
 import risk
@@ -96,6 +97,7 @@ COMMANDS = {
     "fastfetch": ("?fastfetch", "What the server I live on is made of", KINDS.nothing, "tools"),
     "fortune": ("?fortune", "Crack open a fortune cookie", KINDS.nothing, "tools"),
     "alive": ("?alive example.com", "Ping a website or IP address 5 times to see if it's up. Once every 5 minutes each", KINDS.host, "tools"),
+    "nslookup": ("?nslookup example.com", "Get the IP address of a domain, or the domain of an IP address, like `?nslookup 1.1.1.1`", KINDS.host, "tools"),
     "flipacoin": ("?flipacoin [heads or tails]", "Flip a coin, and call it if you dare", KINDS.heads_or_tails, "games"),
     "trivia": ("?trivia [category]", "A quiz question for everyone. `?trivia list` shows the categories", KINDS.category, "games"),
     "wouldyourather": ("?wouldyourather [topic]", "An impossible choice. Everyone votes", KINDS.topic, "games"),
@@ -317,6 +319,8 @@ class Redwood(commands.Bot):
             await self.show_weather(message, clean)
         elif action == "alive":
             await self.check_alive(message, clean)
+        elif action == "nslookup":
+            await self.look_up_host(message, clean)
         elif action == "fastfetch":
             await self.show_specs(message)
         elif action == "fortune":
@@ -728,6 +732,19 @@ class Redwood(commands.Bot):
         try:
             answer = await self.while_typing(message, lambda: alive.report(host, address))
         except alive.AliveError as error:
+            answer = str(error)
+        if answer:
+            await self.say(message, answer)
+
+    async def look_up_host(self, message: discord.Message, text: str) -> None:
+        """Handle "?nslookup example.com" and "?nslookup 1.1.1.1"."""
+        if not message.channel.permissions_for(message.guild.me).send_messages:
+            return
+        if self.quip_limit.get_bucket(message).update_rate_limit():
+            return
+        try:
+            answer = await self.while_typing(message, lambda: nslookup.report(text))
+        except nslookup.LookupFailed as error:
             answer = str(error)
         if answer:
             await self.say(message, answer)
