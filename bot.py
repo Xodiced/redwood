@@ -34,6 +34,7 @@ import helpmenu
 import jeopardy
 import judge
 import levels
+import limits
 import monopoly
 import nslookup
 import pvp
@@ -178,8 +179,8 @@ class Redwood(commands.Bot):
             activity=discord.Game("?help for commands"),
         )
         self.home_guild = discord.Object(id=guild_id)
-        # Each person gets up to 3 witty replies per 30 seconds.
-        self.quip_limit = commands.CooldownMapping.from_cooldown(
+        # Each person gets up to 3 witty replies per 30 seconds, except the manager.
+        self.quip_limit = limits.Cooldowns.from_cooldown(
             3, 30, commands.BucketType.user
         )
         self.brain = brain  # None: reply to mentions from quips.py instead
@@ -190,6 +191,7 @@ class Redwood(commands.Bot):
         self.status_channel: int | None = None  # where to say he's on or off. main() sets it
         self.starboard: Starboard | None = None  # None: switched off. main() sets it
         self.manager_id = levels.whole_number("MANAGER_ID", 0)  # 0: nobody
+        limits.manager_id = self.manager_id
         self.announced = False  # whether he's said he's online
         self.stopping = False
         self.menu = helpmenu.Menu(self, COMMANDS)
@@ -300,6 +302,7 @@ class Redwood(commands.Bot):
     async def on_message(self, message: discord.Message) -> None:
         if message.author.bot:
             return
+        limits.asker.set(message.author.id)
         command = COMMAND_PATTERN.match(message.content)
         if message.guild and command:
             await self.run_command(
@@ -332,6 +335,7 @@ class Redwood(commands.Bot):
         """Run a "?" command, or its slash version. `rest` is what followed the
         name, and `clean` is the same with mentions turned into names."""
         costs.command.set(action)
+        limits.asker.set(message.author.id)
         if action == "help":
             await self.help(message, rest)
         elif action == "draw":
@@ -511,11 +515,9 @@ class Redwood(commands.Bot):
         """Handle ?level, ?leaderboard, ?addxp, ?removexp and ?setlevel."""
         if not message.channel.permissions_for(message.guild.me).send_messages:
             return
-        limited = self.quip_limit.get_bucket(message).update_rate_limit()
-        managing = action in levels.MANAGER_COMMANDS
-        # The manager may have several people to do in a row.
-        if limited and not (managing and self.is_manager(message.author.id)):
+        if self.quip_limit.get_bucket(message).update_rate_limit():
             return
+        managing = action in levels.MANAGER_COMMANDS
         target = find_target(message, rest)
         if managing:
             before = self.levels.xp(target.id) if target else 0
@@ -828,7 +830,7 @@ class Redwood(commands.Bot):
             return
         now, user_id = time.time(), message.author.id
         ready = self.pinged.get(user_id, 0)
-        if ready > now:
+        if ready > now and not self.is_manager(user_id):
             await self.say(message, f"Easy, tiger. You can ping something again <t:{int(ready) + 1}:R>.")
             return
         # Start the wait straight away, so nobody can sneak in a few at once.
@@ -1170,7 +1172,10 @@ class Redwood(commands.Bot):
             problem = "I need the **Read Message History** permission here."
         elif self.brain.used_up():
             problem = "Court is closed for the day. Try again tomorrow."
-        elif last is not None and time.monotonic() - last < judge.RECESS_SECONDS:
+        elif (
+            last is not None and time.monotonic() - last < judge.RECESS_SECONDS
+            and not self.is_manager(message.author.id)
+        ):
             problem = "They were only just judged. Let them recover for a few minutes."
         if problem:
             await self.say(message, problem)
@@ -1388,7 +1393,7 @@ class Redwood(commands.Bot):
             log.warning("Could not reply in #%s: %s", message.channel, error)
 
     def is_manager(self, user_id: int) -> bool:
-        return bool(self.manager_id) and user_id == self.manager_id
+        return limits.is_manager(user_id)
 
     def not_manager(self, user_id: int) -> str | None:
         """What to tell someone who isn't the manager, or None if they are."""

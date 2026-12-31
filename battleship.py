@@ -21,6 +21,7 @@ from pathlib import Path
 import discord
 from discord.ext import commands
 
+import limits
 from battleship_board import CELL, CORNERS, HEIGHT, PALETTE, PIXELS, WATER, WIDTH
 
 log = logging.getLogger("redwood.battleship")
@@ -496,7 +497,7 @@ class Battleship:
         self.games: dict[int, Game] = {}  # channel ID -> game
         self.posting: dict[int, asyncio.Lock] = {}  # channel ID -> held while showing something
         # Games need more commands than the usual limit on witty replies.
-        self.limit = commands.CooldownMapping.from_cooldown(20, 30, commands.BucketType.user)
+        self.limit = limits.Cooldowns.from_cooldown(20, 30, commands.BucketType.user)
         self._load()
         bot.add_dynamic_items(Press)
 

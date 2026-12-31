@@ -22,6 +22,7 @@ from pathlib import Path
 import discord
 from discord.ext import commands
 
+import limits
 from monopoly_board import (
     BACKGROUND, GLYPHS, HEIGHT, HOUSE_COSTS, PALETTE, PIXELS, SQUARE_HEIGHT, SQUARE_WIDTH, SQUARES,
     WIDTH,
@@ -1311,7 +1312,7 @@ class Monopoly:
         # (channel ID, user ID) -> a trade they're putting together
         self.drafts: dict[tuple[int, int], dict] = {}
         # Games need more commands than the usual limit on witty replies.
-        self.limit = commands.CooldownMapping.from_cooldown(20, 30, commands.BucketType.user)
+        self.limit = limits.Cooldowns.from_cooldown(20, 30, commands.BucketType.user)
         self._load()
         bot.add_dynamic_items(Do, Pick, Manage, Deal)
 

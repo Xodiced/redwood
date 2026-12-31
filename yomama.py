@@ -6,6 +6,7 @@ reached, or once the day's limit is used up.
 from collections import deque
 from datetime import date
 
+import limits
 import quips
 
 PROMPT = """\
@@ -78,9 +79,10 @@ async def ask(brain, sender: str, target: str, detail: str) -> str | None:
     today = date.today()
     if _used["day"] != today:
         _used.update(day=today, count=0)
-    if _used["count"] >= daily_limit:
-        return None
-    _used["count"] += 1
+    if not limits.lifted():
+        if _used["count"] >= daily_limit:
+            return None
+        _used["count"] += 1
     request = f"Used by: {sender}\nFriend: {target}"
     return await brain._announce(PROMPT, THEMES, request, detail)
 

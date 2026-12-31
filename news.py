@@ -15,6 +15,7 @@ from pathlib import Path
 import aiohttp
 
 import costs
+import limits
 import models
 import privacy
 
@@ -154,6 +155,8 @@ class News:
     # Daily limits, which reset at midnight on the server's clock
 
     def _take_slot(self, user_id: int) -> None:
+        if limits.is_manager(user_id):
+            return
         today = date.today().isoformat()
         if self.day != today:
             self.day, self.used = today, {}
@@ -166,7 +169,7 @@ class News:
         self._save()
 
     def _return_slot(self, user_id: int) -> None:
-        if self.used.get(str(user_id), 0) > 0:
+        if not limits.is_manager(user_id) and self.used.get(str(user_id), 0) > 0:
             self.used[str(user_id)] -= 1
             self._save()
 
