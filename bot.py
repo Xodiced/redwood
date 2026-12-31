@@ -495,7 +495,12 @@ class Redwood(commands.Bot):
             before = self.levels.xp(target.id) if target else 0
             text = self.levels.manage(action, message.author.id, target, rest)
         elif action == "leaderboard":
-            text = self.levels.leaderboard(rest)
+            embeds = message.channel.permissions_for(message.guild.me).embed_links
+            board = self.levels.leaderboard(rest, embeds)
+            if isinstance(board, discord.Embed):
+                await self.say(message, None, embed=board)
+                return
+            text = board
         elif target is None and rest:
             text = "Try `?level` or `?level @someone`."
         else:
