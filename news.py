@@ -16,6 +16,7 @@ import aiohttp
 
 import costs
 import models
+import privacy
 
 log = logging.getLogger("redwood.news")
 
@@ -116,7 +117,7 @@ class News:
                 "max_tokens": 4000,
                 # At "low", Haiku sometimes skips searching.
                 "output_config": {"effort": "medium"},
-                "system": PROMPT,
+                "system": f"{PROMPT}\n\n{privacy.RULE}",
                 "messages": messages,
                 "tools": [
                     {
@@ -201,6 +202,9 @@ def write_up(blocks: list[dict]) -> str:
             answer = ""  # anything said before a search isn't the answer
         elif block.get("type") == "text":
             answer += block.get("text", "")
+    if privacy.leaks(answer, f"{PROMPT}\n\n{privacy.RULE}"):
+        log.warning("Blocked an answer that gave away its instructions")
+        raise NewsError(privacy.BLOCKED)
 
     try:
         data = json.loads(answer[answer.index("{"): answer.rindex("}") + 1])
