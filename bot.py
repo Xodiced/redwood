@@ -41,6 +41,7 @@ import risk
 import ship
 import shipimage
 import showavatar
+import textreact
 import tickle
 import tictactoe
 import translate
@@ -85,6 +86,12 @@ COMMANDS = {
     "bonk": ("?bonk @someone [with what]", "Bonk them on the head. BONK", KINDS.person_and_detail, "people"),
     "eat": ("?eat @someone [with what]", "Swallow them whole. They'll be fine", KINDS.person_and_detail, "people"),
     "yomama": ("?yomama @someone [about what]", "Tell them a yo mama joke", KINDS.person_and_detail, "people"),
+    "textreact": (
+        "?textreact subject",
+        "Cover a message in emojis about something, like `?textreact animals`. Reply to "
+        "the message you want, or I'll use the last one",
+        KINDS.text, "people",
+    ),
     "ship": ("?ship @someone [@someone else]", "See how well two people match", KINDS.two_people, "people"),
     "judge": ("?judge @someone", "Put them on trial for their last 20 messages here", KINDS.person, "people"),
     "draw": ("?draw something", "Paint a picture of whatever you describe", KINDS.text, "tools"),
@@ -370,6 +377,8 @@ class Redwood(commands.Bot):
             await self.would_you_rather(message, clean)
         elif action == "trivia":
             await self.ask_trivia(message, rest)
+        elif action == "textreact":
+            await self.text_react(message, clean)
         elif action == "ship":
             await self.ship(message, rest)
         elif action == "cleanup":
@@ -1023,6 +1032,30 @@ class Redwood(commands.Bot):
         finally:
             self.trivia_channels.discard(channel.id)
 
+    async def text_react(self, message: "discord.Message | slash.Request", subject: str) -> None:
+        """Handle "?textreact animals", which can also be a reply to a message."""
+        channel = message.channel
+        if not channel.permissions_for(message.guild.me).send_messages:
+            return
+        if self.quip_limit.get_bucket(message).update_rate_limit():
+            return
+        problem = textreact.why_not(channel, message.guild.me)
+        if not subject:
+            problem = textreact.USAGE
+        elif len(subject) > textreact.MAX_SUBJECT:
+            problem = f"Keep the subject under {textreact.MAX_SUBJECT} characters."
+        if problem:
+            await self.say(message, problem)
+            return
+        # Leave out the command itself, and a slash command's "thinking" message.
+        start = message.interaction.id if isinstance(message, slash.Request) else message.id
+        # The reactions are the answer, so only speak up if something went wrong.
+        problem = await self.while_typing(
+            message, lambda: textreact.run(self.brain, message, subject, discord.Object(start))
+        )
+        if problem:
+            await self.say(message, problem)
+
     async def ship(self, message: discord.Message, rest: str) -> None:
         """Handle "?ship @someone" and "?ship @someone @someone else"."""
         allowed = message.channel.permissions_for(message.guild.me)
@@ -1461,6 +1494,7 @@ def main() -> None:
         )
 
     yomama.daily_limit = daily_limit("YOMAMA_DAILY_LIMIT", 100)
+    textreact.daily_limit = daily_limit("TEXTREACT_DAILY_LIMIT", 100)
 
     news = None
     if api_key:
