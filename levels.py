@@ -15,18 +15,22 @@ import random
 import re
 import sys
 import time
+import unicodedata
 from math import isqrt
 from pathlib import Path
 
 import aiohttp
 import discord
 
+from helpmenu import COLOR
+
 log = logging.getLogger("redwood")
 
 PAGE = 10  # people per ?leaderboard page
 MAX_AMOUNT = 10_000_000  # most XP to add or remove at once
 MAX_LEVEL = 1000  # highest level ?setlevel accepts
-MEDALS = {1: "🥇", 2: "🥈", 3: "🥉"}
+TITLE = "🏆 Leaderboard"
+TABLE_WIDTH = 30  # letters across. Much wider and phones break the lines
 MANAGER_COMMANDS = {
     "addxp": "?addxp @someone 500",
     "removexp": "?removexp @someone 500",
@@ -113,8 +117,8 @@ class Levels:
             f"{xp - start:,} of {end - start:,} XP to level {level + 1} ({xp:,} in total)"
         )
 
-    def leaderboard(self, wanted: str) -> str:
-        """Handle "?leaderboard" and "?leaderboard 2"."""
+    def leaderboard(self, wanted: str, embeds: bool) -> str | discord.Embed:
+        """Handle "?leaderboard" and "?leaderboard 2". It's a card if `embeds` are allowed."""
         ranking = self.ranking()
         if not ranking:
             return "Nobody has earned any XP yet. Start talking."
@@ -122,16 +126,14 @@ class Levels:
         page = parse(wanted) if wanted else 1
         if page is None or not 1 <= page <= pages:
             return f"Pick a page from 1 to {pages}, like `?leaderboard {pages}`."
-        lines = ["🏆 **Leaderboard**"]
         first = (page - 1) * PAGE
-        for place, (_, person) in enumerate(ranking[first:first + PAGE], first + 1):
-            lines.append(
-                f"{MEDALS.get(place, f'**{place}.**')} {bold(person['name'])}: "
-                f"level {level_of(person['xp'])} ({person['xp']:,} XP)"
-            )
-        if pages > 1:
-            lines.append(f"-# Page {page} of {pages}. See another with `?leaderboard {page % pages + 1}`")
-        return "\n".join(lines)
+        people = [person for _, person in ranking[first:first + PAGE]]
+        text = table(people, first + 1)
+        footer = f"Page {page} of {pages}. See another with ?leaderboard {page % pages + 1}"
+        if not embeds:
+            return "\n".join([f"**{TITLE}**", text, *([f"-# {footer}"] if pages > 1 else [])])
+        card = discord.Embed(title=TITLE, description=text, color=COLOR)
+        return card.set_footer(text=footer) if pages > 1 else card
 
     def is_manager(self, user_id: int) -> bool:
         return bool(self.manager_id) and user_id == self.manager_id
@@ -208,6 +210,44 @@ class Levels:
             temporary.replace(self.file)
         except OSError as error:
             log.error("Levels: could not save %s: %s", self.file, error)
+
+
+def table(people: list[dict], first: int) -> str:
+    """Line people up in columns, numbered from `first`.
+
+    A code block, because an embed's own columns stack up on phones. Names go
+    last: emoji and other wide letters in them would push later columns over.
+    """
+    rows = [("#", "LVL", "XP")]
+    rows += [
+        (str(place), str(level_of(person["xp"])), f"{person['xp']:,}")
+        for place, person in enumerate(people, first)
+    ]
+    widths = [max(map(len, column)) for column in zip(*rows)]
+    room = max(8, TABLE_WIDTH - sum(widths) - 2 * len(widths))
+    names = ["NAME", *(fit(person["name"], room) for person in people)]
+    lines = [
+        "  ".join([*(cell.rjust(width) for cell, width in zip(row, widths)), name])
+        for row, name in zip(rows, names)
+    ]
+    return "\n".join(["```", *lines, "```"])
+
+
+def fit(name: str, room: int) -> str:
+    """Make a name safe for a code block, and cut it to `room` letters across."""
+    name = "".join(c for c in name if unicodedata.category(c) not in ("Cc", "Cf"))
+    name = " ".join(name.replace("`", "'").split()) or "?"
+    if sum(map(letter_width, name)) <= room:
+        return name
+    while sum(map(letter_width, name)) > room - 1:
+        name = name[:-1]
+    return name.rstrip() + "…"
+
+
+def letter_width(letter: str) -> int:
+    if unicodedata.combining(letter):
+        return 0
+    return 2 if unicodedata.east_asian_width(letter) in "WF" else 1
 
 
 def bold(name: str) -> str:
