@@ -5,10 +5,13 @@ installs. The official "anthropic" package needs a dependency compiled with
 Rust on FreeBSD.
 """
 
+import json
 import logging
 import random
 import time
 from collections import deque
+from datetime import date
+from pathlib import Path
 
 import aiohttp
 
@@ -178,8 +181,13 @@ REFUSAL = "I'm going to leave that one alone."
 
 
 class Brain:
-    def __init__(self, api_key: str):
+    def __init__(self, api_key: str, limit: int, file: Path):
         self.api_key = api_key
+        self.limit = limit  # answers a day, from everything except ?news
+        self.file = file
+        self.day = ""
+        self.used = 0  # answers today
+        self._load()
         self.session: aiohttp.ClientSession | None = None
         # channel ID -> (time of last reply, recent messages)
         self.memory: dict[int, tuple[float, deque]] = {}
@@ -240,12 +248,18 @@ class Brain:
     ) -> str | None:
         """Return Claude's text, REFUSAL if it declined, or None on failure.
         `model` is one of the choices in models.py."""
+        if self.used_up():
+            return None  # so whoever asked uses their built-in replies
+        self.used += 1
+        self._save()
         try:
             data = await self._ask(system, messages, model)
         except (aiohttp.ClientError, TimeoutError, ValueError) as error:
             log.warning("Claude request failed: %s: %s", type(error).__name__, error)
             return None
-        if data is None:
+        if data is None:  # turned away, which is free
+            self.used = max(self.used - 1, 0)
+            self._save()
             return None
         if data.get("stop_reason") == "refusal":
             return REFUSAL
@@ -289,3 +303,29 @@ class Brain:
             data = await response.json()
         costs.tally.claude(model, data)
         return data
+
+    # The daily limit, which resets at midnight on the server's clock
+
+    def used_up(self) -> bool:
+        """Whether today's answers have run out."""
+        today = date.today().isoformat()
+        if self.day != today:
+            self.day, self.used = today, 0
+        return self.used >= self.limit
+
+    def _load(self) -> None:
+        try:
+            data = json.loads(self.file.read_text())
+            self.used, self.day = int(data["used"]), str(data["day"])
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            log.error("Could not read today's Claude count: %s", error)
+
+    def _save(self) -> None:
+        temporary = self.file.with_suffix(".tmp")
+        try:
+            temporary.write_text(json.dumps({"day": self.day, "used": self.used}))
+            temporary.replace(self.file)
+        except OSError as error:
+            log.error("Could not save the Claude count: %s", error)

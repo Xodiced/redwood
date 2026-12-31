@@ -51,6 +51,8 @@ async def translate(brain, request: str, original: str | None = None) -> str:
     answer = await brain._complete(
         PROMPT, [{"role": "user", "content": content}], models.TRANSLATE
     )
+    if answer is None and brain.used_up():
+        return "That's all the translating I can do today. Try again tomorrow."
     if answer is None:
         return "I can't translate right now. Try again later."
     try:
