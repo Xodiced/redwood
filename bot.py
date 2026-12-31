@@ -48,6 +48,7 @@ from hangman import Board
 from locationshow import LocationError, Locations
 from imagesearch import ImageSearch, SearchError
 from slash import KINDS
+from starboard import Starboard
 from news import News, NewsError
 from trivia import (
     ANSWER_SECONDS, Round, Trivia, TriviaError, category_list, find_category
@@ -182,6 +183,7 @@ class Redwood(commands.Bot):
         self.news = news  # None: ?news is switched off
         self.images = images  # None: ?imagesearch is switched off
         self.status_channel: int | None = None  # where to say he's on or off. main() sets it
+        self.starboard: Starboard | None = None  # None: switched off. main() sets it
         self.announced = False  # whether he's said he's online
         self.stopping = False
         self.menu = helpmenu.Menu(self, COMMANDS)
@@ -283,6 +285,10 @@ class Redwood(commands.Bot):
             log.warning("Gave up saying goodbye: Discord is too slow")
         finally:
             await self.close()
+
+    async def on_raw_reaction_add(self, payload: discord.RawReactionActionEvent) -> None:
+        if self.starboard is not None:
+            await self.starboard.on_star(payload)
 
     async def on_message(self, message: discord.Message) -> None:
         if message.author.bot:
@@ -1438,6 +1444,13 @@ def main() -> None:
         bot.status_channel = int(channel_id)
     else:
         print("STATUS_CHANNEL_ID is not set: not announcing starts and stops", file=sys.stderr)
+    board_id = os.environ.get("STARBOARD_CHANNEL_ID", "").strip()
+    if board_id and not board_id.isdecimal():
+        sys.exit("STARBOARD_CHANNEL_ID must be a channel's numeric ID")
+    if board_id:
+        bot.starboard = Starboard(bot, int(board_id), DATA_DIR / "starboard.json")
+    else:
+        print("STARBOARD_CHANNEL_ID is not set: the starboard is switched off", file=sys.stderr)
     bot.tree.add_command(ping)
     bot.tree.add_command(about)
     for command in slash.build(COMMANDS):
