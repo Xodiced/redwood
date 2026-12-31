@@ -45,6 +45,7 @@ import tictactoe
 import translate
 import slash
 import wouldyourather
+import yomama
 from artist import Artist, DrawError
 from filmer import Filmer
 from brain import Brain
@@ -82,6 +83,7 @@ COMMANDS = {
     "lick": ("?lick @someone [where]", "Lick them. Nobody knows why", KINDS.person_and_detail, "people"),
     "bonk": ("?bonk @someone [with what]", "Bonk them on the head. BONK", KINDS.person_and_detail, "people"),
     "eat": ("?eat @someone [with what]", "Swallow them whole. They'll be fine", KINDS.person_and_detail, "people"),
+    "yomama": ("?yomama @someone [about what]", "Tell them a yo mama joke", KINDS.person_and_detail, "people"),
     "ship": ("?ship @someone [@someone else]", "See how well two people match", KINDS.two_people, "people"),
     "judge": ("?judge @someone", "Put them on trial for their last 20 messages here", KINDS.person, "people"),
     "draw": ("?draw something", "Paint a picture of whatever you describe", KINDS.text, "tools"),
@@ -420,8 +422,8 @@ class Redwood(commands.Bot):
     async def do_to_someone(
         self, message: discord.Message, action: str, rest: str
     ) -> None:
-        """Handle "?kill @someone [detail]", and ?hug, ?tickle, ?lick, ?bonk, ?eat
-        and ?roast the same way."""
+        """Handle "?kill @someone [detail]", and ?hug, ?tickle, ?lick, ?bonk, ?eat,
+        ?yomama and ?roast the same way."""
         if not message.channel.permissions_for(message.guild.me).send_messages:
             return
         if self.quip_limit.get_bucket(message).update_rate_limit():
@@ -436,6 +438,7 @@ class Redwood(commands.Bot):
                 "lick": "Who are we licking?",
                 "bonk": "Who needs a bonk?",
                 "eat": "Who's on the menu?",
+                "yomama": "Whose mama?",
                 "roast": "Who's getting roasted?",
             }[action]
             await self.say(message, f"{who} `?{action} @someone`")
@@ -456,6 +459,7 @@ class Redwood(commands.Bot):
                 "lick": self.brain.lick,
                 "bonk": lambda *words: bonk.ask(self.brain, *words),
                 "eat": lambda *words: eat.ask(self.brain, *words),
+                "yomama": lambda *words: yomama.ask(self.brain, *words),
                 "roast": self.brain.roast,
             }[action]
             reply = await self.while_typing(
@@ -477,6 +481,8 @@ class Redwood(commands.Bot):
                 reply = bonk.fallback(sender, name)
             elif action == "eat":
                 reply = eat.fallback(sender, name)
+            elif action == "yomama":
+                reply = yomama.fallback(name)
             else:
                 reply = quips.roast(name)
         await self.say(message, reply)
@@ -1436,6 +1442,8 @@ def main() -> None:
             person_limit=daily_limit("VIDEO_PERSON_LIMIT", 2),
             usage_file=DATA_DIR / "videos.json",
         )
+
+    yomama.daily_limit = daily_limit("YOMAMA_DAILY_LIMIT", 100)
 
     news = None
     if api_key:
