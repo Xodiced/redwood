@@ -1,4 +1,5 @@
-"""A property trading game for ?monopoly. The board is in monopoly_board.py.
+"""Property trading for ?monopoly, played with buttons or by typing. The board
+is in monopoly_board.py.
 
 Game holds the rules and knows nothing about Discord. Monopoly runs one game
 per channel, and saves them after every move so they survive a restart.
@@ -38,6 +39,7 @@ AUCTION_SECONDS = 30  # since the last bid
 SKIP_MINUTES = 5  # how long before others can skip someone
 KEEP_DAYS = 14  # forget games nobody has touched for this long
 BANK = -1
+PICKS = 25  # the most a Discord menu can hold
 
 # Emoji, and the matching color on the board
 COLORS = [
@@ -233,7 +235,11 @@ class Game:
         self.step = 0  # goes up whenever the game moves on
         self.moved_at = time.time()
         self.message_id = 0  # the newest board, whose buttons work
-        self.news: list[str] = []  # what's happened since it was last shown
+        self.pinged: list[int] = []  # the players that board pinged
+        self.news: list[str] = []  # what's happened this turn
+        self.recap: list[str] | None = None  # the turn that just ended, until it's shown
+        # Trade messages that have been answered: [message ID, what to say now]
+        self.closed: list[list] = []
 
     # Saving
 
@@ -243,7 +249,8 @@ class Game:
     @classmethod
     def from_dict(cls, data: dict) -> "Game":
         game = cls(Player(0, ""))
-        if set(data) != set(vars(game)):
+        # Games saved before the board was live don't have these.
+        if set(data) | {"pinged", "recap", "closed"} != set(vars(game)):
             raise ValueError("not a saved game")
         vars(game).update(data)
         game.players = [Player(**player) for player in data["players"]]
@@ -282,6 +289,11 @@ class Game:
         if self.phase == "auction":
             return None
         return self.debts[0][0] if self.phase == "debt" else self.turn
+
+    def audience(self) -> list[int]:
+        """The people who should know that the game needs them."""
+        waiting = self.alive() if self.phase == "auction" else [self.waiting_on()]
+        return [i for i in waiting if not self.players[i].is_bot]
 
     def wealth(self, who: int) -> int:
         total = self.players[who].cash
@@ -477,6 +489,8 @@ class Game:
 
     def _next_player(self) -> None:
         self.doubles, self.again = 0, False
+        if self.recap is None:  # otherwise a bot's turn, which goes on the new board
+            self.recap, self.news = self.news, []
         while True:
             self.turn += 1
             if self.turn == len(self.players):
@@ -510,7 +524,7 @@ class Game:
             self.players[creditor].passes += player.passes
         player.cash, player.passes, player.jailed, player.out = 0, 0, 0, True
         if self.offer and who in (self.offer["from"], self.offer["to"]):
-            self.offer = None
+            self._end_offer(f"💀 {self.label(who)} went bankrupt, so it's off.")
         if len(self.alive()) == 1:
             self.winner = self.turn = self.alive()[0]
             self.debts = []
@@ -669,7 +683,7 @@ class Game:
 
     def _buildings(self, group: list[int]) -> str:
         def words(count: int) -> str:
-            return "a hotel" if count == HOTEL else f"{count} house{'s' * (count != 1)}"
+            return "a hotel" if count == HOTEL else houses_word(count)
         return ", ".join(f"{SQUARES[i][1]} has {words(self.built(i))}" for i in group)
 
     def sell(self, who: int, square: int, count: int) -> None:
@@ -765,14 +779,26 @@ class Game:
             )
         give, give_cash = parse_side(sides[0])
         get, get_cash = parse_side(sides[1])
-        if not (give or give_cash) and not (get or get_cash):
+        self.make_offer(who, other, give, give_cash, get, get_cash)
+
+    def make_offer(
+        self, who: int, other: int, give: list[int], give_cash: int, get: list[int], get_cash: int,
+    ) -> None:
+        self._calm()
+        if not (give or give_cash or get or get_cash):
             raise MonopolyError("That's a trade of nothing for nothing.")
         offer = {
             "from": who, "to": other, "give": give, "give_cash": give_cash,
             "get": get, "get_cash": get_cash, "message_id": 0,
         }
         self.check_offer(offer)
+        self._end_offer("-# A newer offer replaced this one.")
         self.offer = offer
+
+    def _end_offer(self, outcome: str) -> None:
+        if self.offer and self.offer["message_id"]:
+            self.closed.append([self.offer["message_id"], f"{self.offer_text()}\n{outcome}"])
+        self.offer = None
 
     def check_offer(self, offer: dict) -> None:
         for who, squares, cash in (
@@ -807,17 +833,18 @@ class Game:
         try:
             self.check_offer(offer)
         except MonopolyError as error:
-            self.offer = None
+            self._end_offer("-# This trade can't happen anymore.")
             raise MonopolyError(f"That trade can't happen anymore. {error}")
-        self.offer = None
         a, b = offer["from"], offer["to"]
+        done = f"🤝 {self.label(a)} and {self.label(b)} shook on it."
+        self._end_offer(done)
         for i in offer["give"]:
             self.owners[str(i)] = b
         for i in offer["get"]:
             self.owners[str(i)] = a
         self.players[a].cash += offer["get_cash"] - offer["give_cash"]
         self.players[b].cash += offer["give_cash"] - offer["get_cash"]
-        self.news.append(f"🤝 {self.label(a)} and {self.label(b)} shook on it.")
+        self.news.append(done)
         self._paid_up(a)
         self._paid_up(b)
 
@@ -825,7 +852,7 @@ class Game:
         if self.offer is None or who not in (self.offer["from"], self.offer["to"]):
             raise MonopolyError("There's no trade waiting for you.")
         word = "said no to the trade" if who == self.offer["to"] else "took the offer back"
-        self.offer = None
+        self._end_offer(f"🙅 {self.label(who)} {word}.")
         self.news.append(f"🙅 {self.label(who)} {word}.")
 
     # The computer players
@@ -1036,7 +1063,7 @@ class Game:
         if self.phase == "debt":
             return (
                 f"{ping}, you owe **{money(self.debts[0][2])}** and only have {money(player.cash)}. "
-                "Mortgage, sell houses or trade, or press **Raise it for me**."
+                "Sell or mortgage something under **My property**, make a trade, or press **Raise it for me**."
             )
         if self.phase == "buy":
             return (
@@ -1046,18 +1073,83 @@ class Game:
         if player.jailed:
             tries = f"{player.jailed} {'try' if player.jailed == 1 else 'tries'} left"
             return f"{ping}, you're in jail. Roll doubles ({tries}), pay {money(FINE)} or use a card."
-        return f"{ping}, it's your turn{' again' if self.doubles else ''}. Roll!"
+        return f"{ping}, it's your turn{' again' if self.doubles else ''}. Build or trade first if you like, then roll!"
 
-    def controls(self) -> list[str]:
-        """Which buttons to show."""
+    def controls(self) -> list[tuple[str, int, str]]:
+        """Which buttons the turn needs: a name, a number, and a label if it
+        isn't the usual one."""
         if self.phase == "auction":
-            return ["bid10", "bid50", "bid100", "pass"]
+            bids = [self.auction["bid"] + more for more in (10, 50, 100)]
+            return [*(("bid", bid, f"Bid {money(bid)}") for bid in bids), ("pass", 0, "")]
         if self.phase == "debt":
-            return ["raise", "giveup", "assets"]
+            return [("raise", 0, ""), ("giveup", 0, "")]
         if self.phase == "buy":
-            return ["buy", "auction", "deed", "assets"]
-        jail = ["fine", *(["card"] if self.current.passes else [])] if self.current.jailed else []
-        return ["roll", *jail, "assets", "rules"]
+            return [("buy", 0, f"Buy for {money(SQUARES[self.landed][2])}"), ("auction", 0, ""), ("deed", 0, "")]
+        jail = [("fine", 0, ""), *([("card", 0, "")] if self.current.passes else [])]
+        return [("roll", 0, ""), *(jail if self.current.jailed else [])]
+
+    def houses_on(self, square: int) -> int:
+        """Houses on a whole color, counting a hotel as 5."""
+        return sum(self.built(i) for i in group_of(square))
+
+    def options(self, who: int, square: int) -> list[tuple[str, int, str]]:
+        """What someone can do with a property now: an action, how many houses
+        or 0, and a label."""
+        if self.phase == "auction" or self.owner(square) != who:
+            return []
+        cash, group, houses = self.players[who].cash, group_of(square), self.houses_on(square)
+        owes = self.phase == "debt" and self.waiting_on() == who
+        found = []
+        if SQUARES[square][0] == "street":
+            each = HOUSE_COSTS[SQUARES[square][3]]
+            if self.has_set(who, square) and not owes and not any(i in self.mortgaged for i in group):
+                room = min(len(group) * HOTEL - houses, cash // each)
+                found += [("build", n, f"Build {houses_word(n)} for {money(n * each)}") for n in amounts(room)]
+            found += [("sell", n, f"Sell {houses_word(n)} for {money(n * each // 2)}") for n in amounts(houses)]
+        if square in self.mortgaged:
+            if cash >= self.redeem_cost(square):
+                found.append(("redeem", 0, f"Pay off for {money(self.redeem_cost(square))}"))
+        elif not houses:
+            found.append(("mortgage", 0, f"Mortgage for {money(SQUARES[square][2] // 2)}"))
+        return found
+
+    def about(self, square: int) -> str:
+        """One line on a property its owner might want to use, for a menu."""
+        who, color = self.owner(square), SQUARES[square][3]
+        if square in self.mortgaged:
+            return f"Mortgaged, {money(self.redeem_cost(square))} to pay off"
+        notes = []
+        if SQUARES[square][0] != "utility":
+            notes.append(f"Rent {money(self.rent(square, 0))}")
+        if self.built(square):
+            notes.append("a hotel" if self.built(square) == HOTEL else f"{self.built(square)} built")
+        if color and self.has_set(who, square):
+            if self.houses_on(square) < len(group_of(square)) * HOTEL:
+                notes.append(f"houses cost {money(HOUSE_COSTS[color])}")
+        elif color:
+            missing = [SQUARES[i][1] for i in group_of(square) if self.owner(i) != who]
+            notes.append(f"needs {listed(missing)} to build")
+        return ", ".join(notes) or "Rent depends on the dice"
+
+    def tradable(self, who: int) -> list[int]:
+        return [i for i in self.owned(who) if not self.houses_on(i)]
+
+    def trade_note(self, square: int, to: int) -> str:
+        """One line on what a property would mean to whoever gets it."""
+        notes = [f"Worth {money(SQUARES[square][2])}"]
+        if square in self.mortgaged:
+            notes.append("mortgaged")
+        if all(self.owner(i) == to for i in group_of(square) if i != square):
+            notes.append(f"finishes the set for {self.players[to].name}")
+        return ", ".join(notes)
+
+
+def houses_word(count: int) -> str:
+    return f"{count} house{'s' * (count != 1)}"
+
+
+def amounts(most: int) -> list[int]:
+    return sorted({1, max(1, most // 2), most}) if most > 0 else []
 
 
 # The picture
@@ -1175,7 +1267,7 @@ def picture(game: Game) -> bytes:
 # Running games in Discord
 
 RULES = f"""🏘️ **How to play**
-Roll, buy places, and charge everyone else rent until they're broke. The buttons cover each turn, and these work any time, even when it isn't your turn:
+Roll, buy places, and charge everyone else rent until they're broke. The board's buttons do everything, and **My property** and **Trade** work even when it isn't your turn. If you'd rather type:
 `?monopoly build maple 2`: add houses once you own a whole color. They're spread out evenly
 `?monopoly sell maple 2`: sell houses for half price
 `?monopoly mortgage maple` and `redeem maple`: borrow half its price, and pay it back plus 10%
@@ -1213,10 +1305,15 @@ class Monopoly:
         self.bot = bot
         self.file = file
         self.games: dict[int, Game] = {}  # channel ID -> game
-        self.timers: dict[int, asyncio.Task] = {}  # channel ID -> auction clock
+        self.timers: dict[int, tuple[asyncio.Task, dict]] = {}  # channel ID -> clock, auction
+        self.posting: dict[int, asyncio.Lock] = {}  # channel ID -> held while posting a board
+        self.drawn: dict[int, str] = {}  # channel ID -> what the board's picture shows
+        # (channel ID, user ID) -> a trade they're putting together
+        self.drafts: dict[tuple[int, int], dict] = {}
         # Games need more commands than the usual limit on witty replies.
         self.limit = commands.CooldownMapping.from_cooldown(20, 30, commands.BucketType.user)
         self._load()
+        bot.add_dynamic_items(Do, Pick, Manage, Deal)
 
     def _load(self) -> None:
         try:
@@ -1249,7 +1346,7 @@ class Monopoly:
         """Restart the clock on auctions that a restart interrupted."""
         for channel_id, game in self.games.items():
             if game.auction:
-                self._start_clock(self.bot.get_partial_messageable(channel_id), channel_id, game)
+                self._set_clock(self.bot.get_partial_messageable(channel_id), game, refresh=True)
 
     async def command(self, message, text: str, raw: str) -> None:
         """Handle "?monopoly" and everything that can follow it. `raw` is the
@@ -1298,13 +1395,13 @@ class Monopoly:
                 raise MonopolyError("The game hasn't started yet. Use `?monopoly start` once everyone's in.")
             if action == "start":
                 self.start(game, user.id, rest.lower().startswith(("end", "full", "long")))
-                await self.publish(channel, game)
+                await self.show(channel, game)
                 return
             if action != "map":
                 self.change_lobby(game, user, action)
             await self._post_lobby(channel, game)
         elif action == "map":
-            await self.publish(channel, game)
+            await self.show(channel, game, move=True)
         elif action == "look":
             await self.bot.say(message, game.deed(find_property(rest)))
         elif action in LOBBY_ACTIONS and action != "quit":
@@ -1316,15 +1413,16 @@ class Monopoly:
             if action == "assets":
                 await self.bot.say(message, game.my_assets(who)[:2000])
                 return
-            step, auction = game.step, game.auction
-            self.do(game, who, action, rest, person)
-            self._save()
+            try:
+                self.do(game, who, action, rest, person)
+            finally:  # even a trade that fails can change the offer's message
+                self._save()
+                await self._tidy(channel, game)
             if action == "trade" and game.offer:
-                await self._post_offer(channel, game)
-            elif action == "bid" or (action == "pass" and game.step == step):
-                await self._show_auction(channel, game, auction)
-            else:
-                await self._after(channel, game, step, lambda text: self.bot.say(message, text))
+                async with self._lock(channel.id):
+                    await self._post_offer(channel, game)
+            else:  # bids come quickly, so they leave the board where it is
+                await self.show(channel, game, move=action not in ("bid", "pass"))
 
     @staticmethod
     def playing(game: Game, user_id: int) -> int:
@@ -1408,14 +1506,16 @@ class Monopoly:
         game.play_bots()
 
     @staticmethod
-    def _bot_answers(game: Game) -> None:
+    def _bot_answers(game: Game) -> str:
         game.news.append(game.offer_text())
         other = game.offer["to"]
         if game.good_deal(other, game.offer):
             game.accept(other)
-        else:
-            game.offer = None
-            game.news.append(f"🙅 {game.label(other)}: Absolutely not. Make it worth my while.")
+            return f"🤝 {game.label(other)} took the deal."
+        game._end_offer("")
+        no = f"🙅 {game.label(other)}: Absolutely not. Make it worth my while."
+        game.news.append(no)
+        return no
 
     @staticmethod
     def _skip(game: Game, who: int) -> None:
@@ -1434,23 +1534,102 @@ class Monopoly:
 
     # Showing things
 
-    async def _after(self, channel, game: Game, step: int, say) -> None:
-        """Show what a move did: the board if the game moved on, or just text."""
-        if game.step != step or game.winner is not None or not game.someone_left():
-            await self.publish(channel, game)
-        else:
-            news, game.news = game.news, []
-            await say("\n".join(news)[-2000:] or "Done.")
-            self._save()
+    def _lock(self, channel_id: int) -> asyncio.Lock:
+        """Keeps boards in order when moves come in quickly."""
+        return self.posting.setdefault(channel_id, asyncio.Lock())
+
+    @staticmethod
+    def is_over(game: Game) -> bool:
+        return game.winner is not None or not game.someone_left()
+
+    async def show(self, channel, game: Game, move: bool = False) -> None:
+        """Show the board after a change. There's only ever one, so:
+        - it's normally updated where it is
+        - it's posted again to ping someone new, or if `move` is set, which
+          typed commands do to bring it to the bottom of the chat
+        - a new turn starts a new one, and leaves a recap on the old one"""
+        await self._tidy(channel, game)
+        async with self._lock(channel.id):
+            if self.games.get(channel.id) is not game:  # it ended while this waited
+                return
+            self._set_clock(channel, game)
+            over = self.is_over(game)
+            calls = [] if over else game.audience()
+            new = over or game.recap is not None or not set(calls) <= set(game.pinged)
+            if new or move or not game.message_id or not await self._edit_board(channel, game):
+                await self._send_board(channel, game, calls, ping=new and not over)
+            if game.offer and not game.offer["message_id"] and not over:
+                await self._post_offer(channel, game)  # one from a bot
 
     async def _draw(self, game: Game) -> discord.File:
         frozen = Game.from_dict(json.loads(json.dumps(game.to_dict())))
         # In another thread, so the rest of the bot isn't held up.
         return discord.File(io.BytesIO(await asyncio.to_thread(picture, frozen)), "monopoly.png")
 
-    async def publish(self, channel, game: Game) -> None:
-        """Show the news, the board and what happens next."""
-        over = game.winner is not None or not game.someone_left()
+    @staticmethod
+    def _looks(game: Game) -> str:
+        """Everything the picture depends on, to skip drawing it again."""
+        return json.dumps([
+            game.owners, game.houses, game.mortgaged, None if game.winner is not None else game.waiting_on(),
+            [(p.place, p.cash, p.out) for p in game.players],
+        ])
+
+    async def _edit_board(self, channel, game: Game) -> bool:
+        """Update the board where it is, if it's still there."""
+        looks, extras = self._looks(game), {}
+        text, view = self.board_text(game), Controls.for_game(game)
+        if self.drawn.get(channel.id) != looks:
+            extras["attachments"] = [await self._draw(game)]
+        try:
+            await channel.get_partial_message(game.message_id).edit(content=text, view=view, **extras)
+        except discord.HTTPException as error:
+            log.warning("Could not update the board in #%s: %s", channel, error)
+            return False
+        self.drawn[channel.id] = looks
+        return True
+
+    async def _send_board(self, channel, game: Game, calls: list[int], ping: bool) -> None:
+        """Post a new board, and clear up the old one."""
+        over = self.is_over(game)
+        if over:
+            self._close(channel.id)
+        old = game.message_id
+        # Taken now, because someone could move while this is being posted.
+        recap, game.recap = game.recap, None
+        if recap and not old:  # a bot went first, so there's no old board to put it on
+            game.news, recap = recap + game.news, None
+        looks = self._looks(game)
+        text, view = self.board_text(game), Controls.for_game(game)
+        try:
+            sent = await channel.send(
+                text, file=await self._draw(game),
+                allowed_mentions=PEOPLE_ONLY if ping else discord.AllowedMentions.none(),
+                **({} if over else {"view": view}),
+            )
+        except discord.HTTPException as error:
+            log.warning("Could not show the board in #%s: %s", channel, error)
+            if recap is not None:
+                game.recap = recap + (game.recap or [])
+            return
+        game.message_id = sent.id
+        if ping:
+            game.pinged = calls
+        if not over:
+            self.drawn[channel.id] = looks
+            self._save()
+        if not old:
+            return
+        message = channel.get_partial_message(old)
+        try:
+            if recap:
+                await message.edit(content=fit(recap, 2000), attachments=[], view=None)
+            else:
+                await message.delete()
+        except discord.HTTPException as error:
+            log.warning("Could not clear the old board in #%s: %s", channel, error)
+
+    def board_text(self, game: Game) -> str:
+        """This turn's news, how everyone's doing, and what happens next."""
         length = f"Round {game.round}" + ("" if game.endless else f" of {ROUNDS}")
         ending = [f"🏘️ **MONOPOLY** · {length}", game.table()]
         if game.winner is not None:
@@ -1459,93 +1638,82 @@ class Monopoly:
             ending.append(
                 f"\n🏆 {game.label(game.winner)} **wins with {money(game.wealth(game.winner))}!** {taunt}"
             )
-        elif over:
+        elif self.is_over(game):
             ending.append("\n💀 No humans left. The bots own the forest now.")
         else:
             ending.append(f"\n{game.prompt()}")
         end = "\n".join(ending)
-        news, game.news = game.news, []
-        room = 1990 - len(end)
-        shown: list[str] = []
-        for line in reversed(news):  # the latest matters most
-            if sum(map(len, shown)) + len(shown) + len(line) + 1 > room - 40:
-                shown.append("-# …and more before that")
-                break
-            shown.append(line)
-        text = "\n".join([*reversed(shown), "", end] if shown else [end])
-        if over and self.games.get(channel.id) is game:
-            self._close(channel.id)
-        try:
-            sent = await channel.send(
-                text[:2000], file=await self._draw(game), allowed_mentions=PEOPLE_ONLY,
-                **({} if over else {"view": Controls(game.controls())}),
-            )
-        except discord.HTTPException as error:
-            log.warning("Could not show the board in #%s: %s", channel, error)
-            return
-        if over or self.games.get(channel.id) is not game:
-            return
-        game.message_id = sent.id
-        self._save()
-        self._stop_clock(channel.id)
-        if game.auction:
-            self._start_clock(channel, channel.id, game)
-        if game.offer and not game.offer["message_id"] and not game.players[game.offer["to"]].is_bot:
-            await self._post_offer(channel, game)  # one from a bot
+        news = fit(game.news, 1990 - len(end))
+        return f"{news}\n\n{end}"[:2000] if news else end[:2000]
+
+    async def _tidy(self, channel, game: Game) -> None:
+        """Write the outcome on trade messages that have been answered."""
+        while game.closed:
+            message_id, text = game.closed.pop(0)
+            try:
+                await channel.get_partial_message(message_id).edit(content=text[:2000], view=None)
+            except discord.HTTPException as error:
+                log.warning("Could not close a trade in #%s: %s", channel, error)
 
     async def _post_offer(self, channel, game: Game) -> None:
         offer = game.offer
+        if offer is None or offer["message_id"]:  # already answered, or already posted
+            return
         them = game.players[offer["to"]]
+        text = game.offer_text()
         try:
             sent = await channel.send(
-                f"{game.offer_text()}\n<@{them.id}>, deal? `?monopoly accept` and `?monopoly decline` work too.",
+                f"{text}\n<@{them.id}>, deal? `?monopoly accept` and `?monopoly decline` work too.",
                 view=Controls(["accept", "refuse"]), allowed_mentions=PEOPLE_ONLY,
             )
         except discord.HTTPException as error:
             log.warning("Could not post a trade in #%s: %s", channel, error)
             return
         offer["message_id"] = sent.id
+        if game.offer is not offer:  # answered by typing while it was being posted
+            game.closed.append([sent.id, f"{text}\n-# This one's been settled."])
+            await self._tidy(channel, game)
         self._save()
 
-    async def _show_auction(self, channel, game: Game, auction: dict) -> None:
-        """Update the bids in `auction`, or move on if it's over."""
-        if game.auction is not auction:
-            await self.publish(channel, game)
+    def _set_clock(self, channel, game: Game, refresh: bool = False) -> None:
+        """Run a clock for the auction, if there is one."""
+        _, timed = self.timers.get(channel.id, (None, None))
+        if timed is not None and timed is game.auction:
             return
-        try:
-            await channel.get_partial_message(game.message_id).edit(
-                content=f"🏘️ **MONOPOLY**\n{game.table()}\n\n{game.prompt()}"[:2000]
-            )
-        except discord.HTTPException as error:
-            log.warning("Could not update the auction in #%s: %s", channel, error)
-
-    def _start_clock(self, channel, channel_id: int, game: Game) -> None:
-        self._stop_clock(channel_id)
-        self.timers[channel_id] = asyncio.create_task(self._clock(channel, channel_id, game, game.auction))
+        self._stop_clock(channel.id)
+        if game.auction:
+            self.timers[channel.id] = asyncio.create_task(
+                self._clock(channel, channel.id, game, game.auction, refresh)
+            ), game.auction
 
     def _stop_clock(self, channel_id: int) -> None:
-        timer = self.timers.pop(channel_id, None)
+        timer, _ = self.timers.pop(channel_id, (None, None))
         if timer is not None and timer is not asyncio.current_task():
             timer.cancel()
 
-    async def _clock(self, channel, channel_id: int, game: Game, auction: dict) -> None:
+    async def _clock(self, channel, channel_id: int, game: Game, auction: dict, refresh: bool) -> None:
         """End an auction once nobody has bid for a while."""
-        while (left := auction["ends"] - time.time()) > 0:
-            await asyncio.sleep(left)
-        if self.games.get(channel_id) is not game or game.auction is not auction:
-            return
         try:
+            if refresh:  # the time on the board is from before a restart
+                await self.show(channel, game)
+            while (left := auction["ends"] - time.time()) > 0:
+                await asyncio.sleep(left)
+            if self.games.get(channel_id) is not game or game.auction is not auction:
+                return
+            self.timers.pop(channel_id, None)  # so that nothing cancels this
             game.end_auction()
             game.play_bots()
             self._save()
-            self.timers.pop(channel_id, None)
-            await self.publish(channel, game)
+            await self.show(channel, game)
         except Exception:
             log.exception("Could not finish an auction in channel %s", channel_id)
 
     def _close(self, channel_id: int) -> None:
         self.games.pop(channel_id, None)
         self._stop_clock(channel_id)
+        self.drawn.pop(channel_id, None)
+        for key in [key for key in self.drafts if key[0] == channel_id]:
+            del self.drafts[key]
         self._save()
 
     # The lobby
@@ -1601,63 +1769,119 @@ class Monopoly:
             raise MonopolyError("Only the person who started the game can do that.")
         game.endless = endless
         game.begin()
+        game.message_id = 0  # the lobby's buttons are finished with
         game.play_bots()
 
     # Buttons
 
-    async def press(self, interaction: discord.Interaction, name: str) -> None:
-        """Handle a button."""
+    async def press(self, interaction: discord.Interaction, name: str, step: int | None = None,
+                    number: int = 0) -> None:
+        """Handle a button on the board, a trade or the lobby. `step` is the
+        point in the game that a turn's button was made for."""
         channel, user = interaction.channel, interaction.user
         game = self.games.get(interaction.channel_id)
         newest = [game.message_id, game.offer and game.offer["message_id"]] if game else []
+        if name == "rules":
+            await whisper(interaction, RULES)
+            return
         try:
-            if name == "rules":
-                await whisper(interaction, RULES)
-                return
             if interaction.message.id not in newest:
                 raise MonopolyError("That one's out of date. Type `?monopoly` for the latest.")
             if not game.started:
                 await self._press_lobby(interaction, game, name)
                 return
             who = self.playing(game, user.id)
+            if step is not None and step != game.step:  # pressed twice, or before the board caught up
+                await interaction.response.defer()
+                return
             if name == "assets":
-                await whisper(interaction, game.my_assets(who))
+                await interaction.response.send_message(
+                    game.my_assets(who)[:2000], view=PropertyPanel(game, who), ephemeral=True)
+                return
+            if name == "trade":
+                draft = self.drafts[channel.id, user.id] = new_draft(game, who)
+                await interaction.response.send_message(
+                    draft_text(game, who, draft), view=TradePanel(game, who, draft), ephemeral=True)
                 return
             if name == "deed":
                 game._need("buy")
                 await whisper(interaction, game.deed(game.landed))
                 return
-            step, auction = game.step, game.auction
-            if name.startswith("bid"):
-                game._need("auction")
-                self.do(game, who, "bid", str(auction["bid"] + int(name[3:])))
-            else:
-                self.do(game, who, name)
-            self._save()
+            self.do(game, who, name, str(number) if name == "bid" else "")
+        except MonopolyError as error:
+            await whisper(interaction, str(error))
+            if game and game.closed:  # a trade that couldn't go through
+                self._save()
+                await self._tidy(channel, game)
+            return
+        self._save()
+        await interaction.response.defer()
+        await self.show(channel, game)
+
+    def seat(self, interaction: discord.Interaction) -> tuple[Game, int]:
+        """The game and player that a private menu is for."""
+        game = self.games.get(interaction.channel_id)
+        if game is None or not game.started:
+            raise MonopolyError("That game is over.")
+        return game, self.playing(game, interaction.user.id)
+
+    async def manage(self, interaction: discord.Interaction, square: int, action: str = "",
+                     count: int = 0, houses: int = 0) -> None:
+        """Handle the My property menus. Does `action` if there is one."""
+        try:
+            game, who = self.seat(interaction)
+            # If it isn't on offer now, it was pressed twice or the game has
+            # changed, so just show what is.
+            on_offer = [option[:2] for option in game.options(who, square)]
+            act = (action, count) in on_offer and houses == game.houses_on(square)
+            if act:
+                self.do(game, who, action, f"{SQUARES[square][1]} {count or ''}")
+                self._save()
         except MonopolyError as error:
             await whisper(interaction, str(error))
             return
-        await interaction.response.defer()
-        if name in ("accept", "refuse"):
-            try:  # the offer's been answered, so take its buttons away
-                await interaction.message.edit(view=None)
-            except discord.HTTPException:
-                pass
-        if auction and name != "quit":
-            await self._show_auction(channel, game, auction)
+        if game.players[who].out or self.is_over(game):
+            await interaction.response.edit_message(content="That's the end of that.", view=None)
         else:
-            async def say(text: str) -> None:
-                try:
-                    await channel.send(text, allowed_mentions=discord.AllowedMentions.none())
-                except discord.HTTPException as error:
-                    log.warning("Could not post in #%s: %s", channel, error)
-            await self._after(channel, game, step, say)
+            await interaction.response.edit_message(
+                content=game.my_assets(who)[:2000], view=PropertyPanel(game, who, square))
+        if act:
+            await self.show(interaction.channel, game)
+
+    def draft(self, interaction: discord.Interaction) -> tuple[Game, int, dict]:
+        """The trade someone is putting together. A restart forgets them."""
+        game, who = self.seat(interaction)
+        key = interaction.channel_id, interaction.user.id
+        if key not in self.drafts:
+            self.drafts[key] = new_draft(game, who)
+        return game, who, self.drafts[key]
+
+    async def redraw(self, interaction: discord.Interaction, game: Game, who: int, draft: dict) -> None:
+        await interaction.response.edit_message(
+            content=draft_text(game, who, draft), view=TradePanel(game, who, draft))
+
+    async def send_draft(self, interaction: discord.Interaction) -> None:
+        key = interaction.channel_id, interaction.user.id
+        if key not in self.drafts:  # pressed twice, or there's been a restart
+            raise MonopolyError("That trade's gone. Press **Trade** on the board to start another.")
+        game, who, draft = self.draft(interaction)
+        if draft["to"] is None:
+            raise MonopolyError("Pick who to trade with first.")
+        game.make_offer(who, draft["to"], *(draft[k] for k in ("give", "give_cash", "get", "get_cash")))
+        del self.drafts[key]
+        answer = f"🤝 Sent to {game.label(draft['to'])}. They can answer below the board."
+        if game.players[draft["to"]].is_bot:
+            answer = self._bot_answers(game)
+            game.play_bots()
+        self._save()
+        await interaction.response.edit_message(content=answer, view=None)
+        await self.show(interaction.channel, game)
 
     async def _press_lobby(self, interaction: discord.Interaction, game: Game, name: str) -> None:
         if name in ("begin", "endless"):
             self.start(game, interaction.user.id, name == "endless")
             await interaction.response.edit_message(view=None)
-            await self.publish(interaction.channel, game)
+            await self.show(interaction.channel, game)
         else:
             self.change_lobby(game, interaction.user, {"leave": "quit", "addbot": "bot"}.get(name, name))
             await interaction.response.edit_message(content=self.lobby_text(game))
@@ -1668,6 +1892,17 @@ PEOPLE_ONLY = discord.AllowedMentions(everyone=False, roles=False, users=True)
 
 def new_player(user) -> Player:
     return Player(user.id, discord.utils.escape_markdown(user.display_name))
+
+
+def fit(news: list[str], room: int) -> str:
+    """As much of the news as there's room for. The latest matters most."""
+    shown: list[str] = []
+    for line in reversed(news):
+        if sum(map(len, shown)) + len(shown) + len(line) + 1 > room - 40:
+            shown.append("-# …and more before that")
+            break
+        shown.append(line)
+    return "\n".join(reversed(shown))
 
 
 async def whisper(interaction: discord.Interaction, text: str) -> None:
@@ -1683,10 +1918,10 @@ BUTTONS = {  # name -> (label, emoji, style)
     "endless": ("Endless", None, _BLUE),
     "roll": ("Roll", "🎲", _GREEN), "fine": (f"Pay ${FINE}", None, _BLUE), "card": ("Use card", "🃏", _BLUE),
     "buy": ("Buy it", None, _GREEN), "auction": ("Auction", "🔨", _BLUE), "deed": ("Details", None, _GREY),
-    "bid10": ("+$10", None, _BLUE), "bid50": ("+$50", None, _BLUE), "bid100": ("+$100", None, _BLUE),
-    "pass": ("Pass", None, _GREY), "raise": ("Raise it for me", None, _GREEN),
+    "bid": ("Bid", None, _BLUE), "pass": ("Pass", None, _GREY), "raise": ("Raise it for me", None, _GREEN),
     "giveup": ("Go bankrupt", "💀", _RED), "accept": ("Accept", None, _GREEN),
-    "refuse": ("Decline", None, _RED), "assets": ("My assets", None, _GREY), "rules": ("How to play", "❔", _GREY),
+    "refuse": ("Decline", None, _RED), "assets": ("My property", "🏠", _GREY),
+    "trade": ("Trade", "🤝", _GREY), "rules": ("How to play", "❔", _GREY),
 }
 LOBBY_BUTTONS = ["join", "leave", "addbot", "begin", "endless"]
 
@@ -1695,15 +1930,25 @@ class Controls(discord.ui.View):
     """Some of the buttons above. Their custom_ids let them work after a
     restart, once the bot has registered a view with all of them."""
 
-    def __init__(self, names=tuple(BUTTONS)):
+    def __init__(self, names=tuple(BUTTONS), row: int | None = None):
         super().__init__(timeout=None)
         for name in names:
             label, emoji, style = BUTTONS[name]
             button = discord.ui.Button(
-                label=label, emoji=emoji, style=style, custom_id=f"redwood:monopoly:{name}"
+                label=label, emoji=emoji, style=style, custom_id=f"redwood:monopoly:{name}", row=row
             )
             button.callback = self._presser(name)
             self.add_item(button)
+
+    @classmethod
+    def for_game(cls, game: Game) -> "Controls":
+        """Everything under the board."""
+        if game.winner is not None:
+            return cls([])
+        view = cls(["assets", "rules"] if game.phase == "auction" else ["assets", "trade", "rules"], row=1)
+        for name, number, label in game.controls():
+            view.add_item(Do(game.step, name, number, label))
+        return view
 
     @staticmethod
     def _presser(name: str):
@@ -1711,3 +1956,202 @@ class Controls(discord.ui.View):
             await interaction.client.monopoly.press(interaction, name)
 
         return pressed
+
+
+class Do(discord.ui.DynamicItem[discord.ui.Button],
+         template=r"redwood:monopoly:do:(?P<step>\d+):(?P<name>[a-z]+):(?P<number>\d+)"):
+    """A button for one point in a turn, so that pressing it twice is harmless."""
+
+    def __init__(self, step: int, name: str, number: int = 0, label: str = ""):
+        self.step, self.name, self.number = step, name, number
+        usual, emoji, style = BUTTONS[name]
+        super().__init__(discord.ui.Button(
+            label=label or usual, emoji=emoji, style=style, row=0,
+            custom_id=f"redwood:monopoly:do:{step}:{name}:{number}",
+        ))
+
+    @classmethod
+    async def from_custom_id(cls, interaction, item, match):
+        return cls(int(match["step"]), match["name"], int(match["number"]))
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        await interaction.client.monopoly.press(interaction, self.name, self.step, self.number)
+
+
+# Private menus, which only the person who opened them can see
+
+
+class PropertyPanel(discord.ui.View):
+    """What someone owns, and what they can do with the one they pick."""
+
+    def __init__(self, game: Game, who: int, square: int | None = None):
+        super().__init__(timeout=None)
+        owned = game.owned(who)
+        if not owned or game.phase == "auction":
+            return
+        # Sets first, since those can be built on
+        order = sorted(owned, key=lambda i: not (SQUARES[i][3] and game.has_set(who, i)))
+        if square in order[PICKS:]:
+            order.insert(0, square)
+        hint = "Build, sell or mortgage…" + (" (type for the rest)" if len(owned) > PICKS else "")
+        self.add_item(Pick("own", hint, [
+            discord.SelectOption(
+                label=title(i), value=str(i), description=game.about(i)[:100], default=i == square,
+            ) for i in order[:PICKS]
+        ]))
+        if square in owned:
+            for action, count, label in game.options(who, square):
+                self.add_item(Manage(action, square, count, game.houses_on(square), label))
+
+
+class Manage(discord.ui.DynamicItem[discord.ui.Button],
+             template=r"redwood:monopoly:own:(?P<action>[a-z]+):(?P<square>\d+):(?P<count>\d+):(?P<houses>\d+)"):
+    """A button that does something to a property. It remembers how many houses
+    there were, so that pressing it twice doesn't build twice."""
+
+    def __init__(self, action: str, square: int, count: int, houses: int, label: str = "-"):
+        self.numbers = square, action, count, houses
+        super().__init__(discord.ui.Button(
+            label=label, style=_GREEN if action in ("build", "redeem") else _GREY, row=1 if action == "build" else 2,
+            custom_id=f"redwood:monopoly:own:{action}:{square}:{count}:{houses}",
+        ))
+
+    @classmethod
+    async def from_custom_id(cls, interaction, item, match):
+        return cls(match["action"], *(int(match[k]) for k in ("square", "count", "houses")))
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        await interaction.client.monopoly.manage(interaction, *self.numbers)
+
+
+def new_draft(game: Game, who: int) -> dict:
+    others = [i for i in game.alive() if i != who]
+    return {
+        "to": others[0] if len(others) == 1 else None,
+        "give": [], "give_cash": 0, "get": [], "get_cash": 0,
+    }
+
+
+def draft_text(game: Game, who: int, draft: dict) -> str:
+    def side(squares: list[int], cash: int) -> str:
+        return listed([title(i) for i in squares] + ([money(cash)] if cash else []) or ["nothing yet"])
+
+    if draft["to"] is None:
+        return "🤝 **New trade**\nWho with?"
+    return (
+        f"🤝 **New trade** with {game.label(draft['to'])}, who has {money(game.players[draft['to']].cash)}. "
+        f"You have {money(game.players[who].cash)}.\n"
+        f"**You give:** {side(draft['give'], draft['give_cash'])}\n"
+        f"**You get:** {side(draft['get'], draft['get_cash'])}\n"
+        "-# Colors with houses on them can't be traded until the houses are sold."
+    )[:2000]
+
+
+class TradePanel(discord.ui.View):
+    """Menus for putting a trade together."""
+
+    def __init__(self, game: Game, who: int, draft: dict):
+        super().__init__(timeout=None)
+        to = draft["to"]
+        self.add_item(Pick("who", "Trade with…", [
+            discord.SelectOption(
+                label=game.players[i].name.replace("\\", "")[:100], value=str(i), emoji=COLORS[i][0],
+                description=f"{money(game.players[i].cash)}, {len(game.owned(i))} properties", default=i == to,
+            ) for i in game.alive() if i != who
+        ]))
+        if to is None:
+            return
+        for kind, hint, owner, gets in (("give", "You give…", who, to), ("get", "You get…", to, who)):
+            # Whatever's been picked comes first, in case there are too many
+            squares = sorted(game.tradable(owner), key=lambda i: i not in draft[kind])[:PICKS]
+            if squares:
+                self.add_item(Pick(kind, hint, [
+                    discord.SelectOption(
+                        label=title(i), value=str(i), description=game.trade_note(i, gets)[:100],
+                        default=i in draft[kind],
+                    ) for i in sorted(squares)
+                ], many=True))
+        self.add_item(Deal("cash"))
+        self.add_item(Deal("send"))
+
+
+class Pick(discord.ui.DynamicItem[discord.ui.Select],
+           template=r"redwood:monopoly:pick:(?P<kind>own|who|give|get)"):
+    """A menu of properties or players."""
+
+    def __init__(self, kind: str, hint: str = "", options=None, many: bool = False):
+        self.kind = kind
+        options = options or [discord.SelectOption(label="-")]
+        super().__init__(discord.ui.Select(
+            custom_id=f"redwood:monopoly:pick:{kind}", placeholder=hint or None, options=options,
+            min_values=0 if many else 1, max_values=len(options) if many else 1,
+            row={"own": 0, "who": 0, "give": 1, "get": 2}[kind],
+        ))
+
+    @classmethod
+    async def from_custom_id(cls, interaction, item, match):
+        return cls(match["kind"])
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        monopoly, chosen = interaction.client.monopoly, [int(i) for i in interaction.data.get("values", [])]
+        if self.kind == "own":
+            await monopoly.manage(interaction, chosen[0])
+            return
+        try:
+            game, who, draft = monopoly.draft(interaction)
+        except MonopolyError as error:
+            await whisper(interaction, str(error))
+            return
+        if self.kind != "who":
+            draft[self.kind] = chosen
+        elif chosen[0] != draft["to"]:
+            draft.update(to=chosen[0], get=[], get_cash=0)
+        await monopoly.redraw(interaction, game, who, draft)
+
+
+class Deal(discord.ui.DynamicItem[discord.ui.Button], template=r"redwood:monopoly:deal:(?P<name>cash|send)"):
+    """The buttons under a trade that's being put together."""
+
+    def __init__(self, name: str):
+        self.name = name
+        label, emoji, style = {"cash": ("Add money", "💵", _GREY), "send": ("Send offer", "🤝", _GREEN)}[name]
+        super().__init__(discord.ui.Button(
+            label=label, emoji=emoji, style=style, row=3, custom_id=f"redwood:monopoly:deal:{name}",
+        ))
+
+    @classmethod
+    async def from_custom_id(cls, interaction, item, match):
+        return cls(match["name"])
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        monopoly = interaction.client.monopoly
+        try:
+            if self.name == "send":
+                await monopoly.send_draft(interaction)
+            else:
+                await interaction.response.send_modal(CashForm(monopoly.draft(interaction)[2]))
+        except MonopolyError as error:
+            await whisper(interaction, str(error))
+
+
+class CashForm(discord.ui.Modal, title="Money in the trade"):
+    give = discord.ui.TextInput(label="You pay ($)", required=False, max_length=8, placeholder="0")
+    get = discord.ui.TextInput(label="They pay ($)", required=False, max_length=8, placeholder="0")
+
+    def __init__(self, draft: dict):
+        super().__init__()
+        self.give.default = str(draft["give_cash"] or "")
+        self.get.default = str(draft["get_cash"] or "")
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        monopoly = interaction.client.monopoly
+        try:
+            game, who, draft = monopoly.draft(interaction)
+            amounts_typed = [re.sub(r"[$,\s]", "", str(box.value or "")) or "0" for box in (self.give, self.get)]
+            if not all(re.fullmatch(r"[0-9]{1,6}", amount) for amount in amounts_typed):
+                raise MonopolyError("Money has to be a plain number, like 150.")
+        except MonopolyError as error:
+            await whisper(interaction, str(error))
+            return
+        draft["give_cash"], draft["get_cash"] = map(int, amounts_typed)
+        await monopoly.redraw(interaction, game, who, draft)
