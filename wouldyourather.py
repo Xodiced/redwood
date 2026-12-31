@@ -109,6 +109,8 @@ class Questions:
         if brain is None:
             raise TopicError("I can't do topics right now. Try just `?wouldyourather`.")
         pairs = await self._write(brain, 1, topic)
+        if pairs is None and brain.used_up():
+            raise TopicError("I'm out of topics for today. Try just `?wouldyourather`.")
         if pairs is None:
             raise TopicError("I can't do topics right now. Try just `?wouldyourather`.")
         if not pairs:

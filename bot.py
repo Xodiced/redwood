@@ -1168,6 +1168,8 @@ class Redwood(commands.Bot):
             problem = "The judge isn't in today."
         elif not allowed.read_message_history:
             problem = "I need the **Read Message History** permission here."
+        elif self.brain.used_up():
+            problem = "Court is closed for the day. Try again tomorrow."
         elif last is not None and time.monotonic() - last < judge.RECESS_SECONDS:
             problem = "They were only just judged. Let them recover for a few minutes."
         if problem:
@@ -1494,7 +1496,11 @@ def main() -> None:
         sys.exit("DISCORD_GUILD_ID must be your server's numeric ID")
 
     api_key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
-    brain = Brain(api_key) if api_key else None
+    brain = None
+    if api_key:
+        brain = Brain(
+            api_key, limit=daily_limit("CLAUDE_DAILY_LIMIT", 200), file=DATA_DIR / "claude.json"
+        )
 
     flux_key = os.environ.get("BFL_API_KEY", "").strip()
     artist = None
