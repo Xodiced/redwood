@@ -78,9 +78,6 @@ async def replying_to(bot, message, limit: int = LONGEST) -> str:
         return ""  # not a reply, or the original was deleted
     if original.author.id != bot.user.id:
         name = original.author.display_name
-        if original.author.id in bot.no_roast:
-            # Their ordinary messages aren't sent to Claude.
-            return f"(replying to a message from {name}, which is private)"
         about = describe(original) or "something with no text"
         return f"(replying to {name}'s message: {shorten(about, limit)})"
 

@@ -18,7 +18,7 @@ load_rc_config $name
 : ${redwood_dir:="/usr/local/redwood"}
 : ${redwood_env_file:="/usr/local/etc/redwood.env"}
 : ${redwood_log:="/var/log/redwood.log"}
-# Where the bot saves roast opt-outs, daily limits and the word of the day.
+# Where the bot saves games, daily limits and the word of the day.
 : ${redwood_data:="/var/db/redwood"}
 # Not called redwood_user: rc.subr would then also run daemon(8) itself as
 # that user, which could not write the pid file or the log.
