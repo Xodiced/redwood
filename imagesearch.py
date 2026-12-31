@@ -15,6 +15,8 @@ from urllib.parse import quote_plus
 import aiohttp
 import discord
 
+import costs
+
 log = logging.getLogger("redwood.imagesearch")
 
 API_URL = "https://api.search.brave.com/res/v1/images/search"
@@ -75,6 +77,7 @@ class ImageSearch:
                     if response.status == 429:
                         raise SearchError("Too many searches right now. Try again shortly.")
                     raise SearchError("Image search is broken right now. Try again later.")
+                costs.tally.brave()
                 data = await response.json()
         except (aiohttp.ClientError, TimeoutError, ValueError) as error:
             log.error("Image search failed: %s: %s", type(error).__name__, error)

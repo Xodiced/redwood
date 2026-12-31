@@ -9,11 +9,14 @@ from pathlib import Path
 import aiohttp
 from yarl import URL
 
+import costs
+
 log = logging.getLogger("redwood.artist")
 
 API_URL = "https://api.bfl.ai/v1/flux-3.1-image"
 TRUSTED_DOMAIN = ".bfl.ai"  # the API key is only ever sent here
 MODE = "fast"  # or "quality", which costs twice as much
+USUAL_PRICE = 0.015  # dollars, for ?costs if FLUX doesn't say. "quality" is 0.03
 SIZE = 1024  # pixels per side; bigger pictures cost more
 MAX_PROMPT = 1000  # characters
 MAX_BYTES = 10 * 1024 * 1024  # Discord's basic upload limit
@@ -90,10 +93,12 @@ class Artist:
                     if response.status == 429:
                         raise Rejected("Too many pictures at once. Try again shortly.")
                     raise Rejected("My paintbrush is broken. Try again later.")
-                url = (await response.json())["polling_url"]
+                data = await response.json()
+                url = data["polling_url"]
         except (aiohttp.ClientError, TimeoutError, ValueError, KeyError) as error:
             log.error("FLUX request failed: %s: %s", type(error).__name__, error)
             raise DrawError("My paintbrush is broken. Try again later.")
+        costs.tally.flux("Pictures", url, data.get("cost"), USUAL_PRICE)
         self._check_url(url)
         return url
 
@@ -118,9 +123,11 @@ class Artist:
             if status == "Ready":
                 return data["result"]["sample"]
             if status in ("Request Moderated", "Content Moderated"):
+                costs.tally.refund(polling_url)
                 log.info("FLUX refused a picture: %s", data.get("details"))
                 raise DrawError("The art critics refused to let me show that one.")
             if status in ("Error", "Failed", "Task not found"):
+                costs.tally.refund(polling_url)
                 log.error("FLUX failed: %s %s", status, data.get("details"))
                 raise DrawError("I dropped the paint. Try again.")
 

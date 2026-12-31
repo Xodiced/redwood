@@ -12,6 +12,7 @@ from collections import deque
 
 import aiohttp
 
+import costs
 import models
 
 log = logging.getLogger("redwood.brain")
@@ -277,4 +278,6 @@ class Brain:
                 body = (await response.text())[:300]
                 log.error("Claude API returned %s: %s", response.status, body)
                 return None
-            return await response.json()
+            data = await response.json()
+        costs.tally.claude(model, data)
+        return data

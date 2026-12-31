@@ -15,6 +15,8 @@ from helpmenu import CATEGORIES as HELP_CATEGORIES
 from levels import MAX_AMOUNT, MAX_LEVEL
 from trivia import CATEGORIES
 
+PRIVATE = {"costs"}  # only the person who used the slash command sees the answer
+
 Topic = app_commands.Range[str, 1, 200]
 Prompt = app_commands.Range[str, 1, 1000]
 Category = Literal[tuple(sorted(CATEGORIES))]
@@ -72,7 +74,7 @@ async def run(
 
     # Discord wants an answer within 3 seconds, so say "thinking" first. The
     # pop-up boxes need to be told to; slash commands do it anyway.
-    await interaction.response.defer(thinking=True)
+    await interaction.response.defer(thinking=True, ephemeral=action in PRIVATE)
     names = {i: await name_of(request.guild, int(i)) for i in re.findall(r"<@!?(\d+)>", rest)}
     clean = re.sub(r"<@!?(\d+)>", lambda m: names[m[1]], rest)
     shown = " ".join(f"@{person.display_name}" for person in request.mentions)

@@ -7,6 +7,7 @@ from datetime import date
 
 import aiohttp
 
+import costs
 from artist import Artist, DrawError, Rejected
 
 log = logging.getLogger("redwood.filmer")
@@ -14,6 +15,7 @@ log = logging.getLogger("redwood.filmer")
 API_URL = "https://api.bfl.ai/v1/flux-3.1-video"
 # These decide the price, which is per second of video.
 MODE = "fast"  # or "quality", which costs more
+USUAL_PRICE = 0.10  # dollars a second, for ?costs if FLUX doesn't say
 SECONDS = 5  # from 5 to 20
 RESOLUTION = "hd"  # or "fhd", "qhd" or "uhd", which cost more and make bigger files
 SHAPE = "16:9"  # or "9:16", "1:1" and so on
@@ -87,6 +89,7 @@ class Filmer(Artist):
         except (aiohttp.ClientError, TimeoutError, ValueError, KeyError, TypeError) as error:
             log.error("FLUX request failed: %s: %s", type(error).__name__, error)
             raise DrawError("My camera is broken. Try again later.")
+        costs.tally.flux("Videos", url, data.get("cost"), USUAL_PRICE * SECONDS)
         self._check_url(url)
         log.info("Filming %d seconds, for %s credits", SECONDS, data.get("cost") or "unknown")
         return url
@@ -110,9 +113,11 @@ class Filmer(Artist):
                 log.warning("FLUX check failed: %s: %s", type(error).__name__, error)
                 continue
             if status in ("Request Moderated", "Content Moderated"):
+                costs.tally.refund(polling_url)
                 log.info("FLUX refused a video: %s", data.get("details"))
                 raise Rejected("The censors burned that one. Try a different idea.")
             if status in ("Error", "Failed", "Task not found"):
+                costs.tally.refund(polling_url)
                 log.error("FLUX failed: %s %s", status, data.get("details"))
                 raise Rejected("The film jammed. Try again.")
 

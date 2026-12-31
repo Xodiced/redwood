@@ -1,11 +1,11 @@
-"""Levels: people earn XP by chatting, and the XP manager can change it.
+"""Levels: people earn XP by chatting, and the manager can change it.
 
 Starts from the defaults of two popular bots. Dyno gives 20 to 30 XP a message,
 at most once a minute. Arcane also waits a minute, and its default curve asks
 for level * 100 + 75 XP to finish each level: 75, then 175, then 275.
 
 Settings in redwood.env, all optional: XP_MIN, XP_MAX, XP_COOLDOWN_SECONDS,
-XP_MANAGER_ID and LEVEL_UP_CHANNEL_ID.
+MANAGER_ID and LEVEL_UP_CHANNEL_ID.
 """
 
 import json
@@ -53,7 +53,6 @@ class Levels:
         if self.least > self.most:
             sys.exit("XP_MIN can't be more than XP_MAX")
         self.cooldown = whole_number("XP_COOLDOWN_SECONDS", 60)
-        self.manager_id = whole_number("XP_MANAGER_ID", 0)  # 0: nobody
         self.channel_id = whole_number("LEVEL_UP_CHANNEL_ID", 0)  # 0: don't announce levels
         self.earned: dict[int, float] = {}  # user ID -> when they last got XP
         # user ID -> {"name", "xp"}. The name isn't shown, but it
@@ -140,15 +139,10 @@ class Levels:
         )
         return embed.set_footer(text=f"Page {page}/{self.pages()}")
 
-    def is_manager(self, user_id: int) -> bool:
-        return bool(self.manager_id) and user_id == self.manager_id
-
     def manage(self, action: str, user_id: int, target, rest: str) -> str:
         """Handle ?addxp, ?removexp and ?setlevel."""
-        if not self.manager_id:
-            return "Nobody is the XP manager yet. Set `XP_MANAGER_ID` in redwood.env."
-        if not self.is_manager(user_id):
-            return "Only the XP manager can do that."
+        if problem := self.bot.not_manager(user_id):
+            return problem
         number = parse(re.sub(r"<@!?\d+>", " ", rest))
         if target is None or number is None:
             return f"Try `{MANAGER_COMMANDS[action]}`"

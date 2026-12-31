@@ -25,6 +25,7 @@ import cah
 import cleanup
 import connect4
 import context
+import costs
 import eat
 import fastfetch
 import figlet
@@ -116,9 +117,9 @@ COMMANDS = {
     "showavatar": ("?showavatar @someone", "See someone's profile picture, much larger", KINDS.person, "tools"),
     "level": ("?level [@someone]", "See your level, or someone else's", KINDS.maybe_person, "levels"),
     "leaderboard": ("?leaderboard [page]", "Everyone's level, from highest to lowest", KINDS.page, "levels"),
-    "addxp": ("?addxp @someone amount", "Give someone XP. XP manager only", KINDS.person_and_amount, "levels"),
-    "removexp": ("?removexp @someone amount", "Take XP away from someone. XP manager only", KINDS.person_and_amount, "levels"),
-    "setlevel": ("?setlevel @someone level", "Put someone on a level, or on 0 to start them over. XP manager only", KINDS.person_and_level, "levels"),
+    "addxp": ("?addxp @someone amount", "Give someone XP. Manager only", KINDS.person_and_amount, "levels"),
+    "removexp": ("?removexp @someone amount", "Take XP away from someone. Manager only", KINDS.person_and_amount, "levels"),
+    "setlevel": ("?setlevel @someone level", "Put someone on a level, or on 0 to start them over. Manager only", KINDS.person_and_level, "levels"),
     "flipacoin": ("?flipacoin [heads or tails]", "Flip a coin, and call it if you dare", KINDS.heads_or_tails, "games"),
     "trivia": ("?trivia [category]", "A quiz question for everyone. `?trivia list` shows the categories", KINDS.category, "games"),
     "wouldyourather": ("?wouldyourather [topic]", "An impossible choice. Everyone votes", KINDS.topic, "games"),
@@ -138,6 +139,7 @@ COMMANDS = {
     "uno": ("?uno", "Play UNO together, or against me. `?uno quit` leaves, `?uno stop` ends it", KINDS.quit_or_stop, "games"),
     "risk": ("?risk", "Conquer the world, against friends or bots. `?risk rules` explains how to play", KINDS.risk_move, "games"),
     "monopoly": ("?monopoly", "Buy property and bankrupt your friends, or bots. `?monopoly rules` explains how to play", KINDS.monopoly_move, "games"),
+    "costs": ("?costs", "What the paid services I use have cost so far. Manager only", KINDS.nothing, "settings"),
     "cleanup": ("?cleanup @someone", "Delete someone's last 50 messages in this channel. Needs the Manage Messages permission", KINDS.person, "moderation"),
 }
 
@@ -187,6 +189,7 @@ class Redwood(commands.Bot):
         self.images = images  # None: ?imagesearch is switched off
         self.status_channel: int | None = None  # where to say he's on or off. main() sets it
         self.starboard: Starboard | None = None  # None: switched off. main() sets it
+        self.manager_id = levels.whole_number("MANAGER_ID", 0)  # 0: nobody
         self.announced = False  # whether he's said he's online
         self.stopping = False
         self.menu = helpmenu.Menu(self, COMMANDS)
@@ -328,6 +331,7 @@ class Redwood(commands.Bot):
     ) -> None:
         """Run a "?" command, or its slash version. `rest` is what followed the
         name, and `clean` is the same with mentions turned into names."""
+        costs.command.set(action)
         if action == "help":
             await self.help(message, rest)
         elif action == "draw":
@@ -382,6 +386,8 @@ class Redwood(commands.Bot):
             await self.text_react(message, clean)
         elif action == "ship":
             await self.ship(message, rest)
+        elif action == "costs":
+            await self.show_costs(message)
         elif action == "cleanup":
             await self.clean_up(message, rest)
         elif action == "judge":
@@ -507,8 +513,8 @@ class Redwood(commands.Bot):
             return
         limited = self.quip_limit.get_bucket(message).update_rate_limit()
         managing = action in levels.MANAGER_COMMANDS
-        # The XP manager may have several people to do in a row.
-        if limited and not (managing and self.levels.is_manager(message.author.id)):
+        # The manager may have several people to do in a row.
+        if limited and not (managing and self.is_manager(message.author.id)):
             return
         target = find_target(message, rest)
         if managing:
@@ -769,6 +775,14 @@ class Redwood(commands.Bot):
         if self.quip_limit.get_bucket(message).update_rate_limit():
             return
         await self.say(message, await self.while_typing(message, lambda: fastfetch.report(DATA_DIR)))
+
+    async def show_costs(self, message: discord.Message) -> None:
+        """Handle "?costs"."""
+        if not message.channel.permissions_for(message.guild.me).send_messages:
+            return
+        if self.quip_limit.get_bucket(message).update_rate_limit():
+            return
+        await self.say(message, self.not_manager(message.author.id) or costs.tally.report())
 
     async def write_big(self, message: discord.Message, text: str) -> None:
         """Handle "?figlet hello"."""
@@ -1371,6 +1385,15 @@ class Redwood(commands.Bot):
         except discord.HTTPException as error:
             log.warning("Could not reply in #%s: %s", message.channel, error)
 
+    def is_manager(self, user_id: int) -> bool:
+        return bool(self.manager_id) and user_id == self.manager_id
+
+    def not_manager(self, user_id: int) -> str | None:
+        """What to tell someone who isn't the manager, or None if they are."""
+        if not self.manager_id:
+            return "I don't have a manager yet. Set `MANAGER_ID` in redwood.env."
+        return None if self.is_manager(user_id) else "Only my manager can do that."
+
     def is_mentioned(self, message: discord.Message) -> bool:
         # mentions covers a typed @mention and a reply to the bot with the ping
         # left on, but not @everyone. Discord also gives the bot a role with the
@@ -1517,6 +1540,7 @@ def main() -> None:
     else:
         print("BRAVE_API_KEY is not set: ?imagesearch is switched off", file=sys.stderr)
 
+    costs.start(DATA_DIR / "costs.json")
     bot = Redwood(int(guild_id), brain, artist, news, images, filmer)
     channel_id = os.environ.get("STATUS_CHANNEL_ID", "").strip()
     if channel_id and not channel_id.isdecimal():
@@ -1534,8 +1558,8 @@ def main() -> None:
         print("STARBOARD_CHANNEL_ID is not set: the starboard is switched off", file=sys.stderr)
     if not bot.levels.channel_id:
         print("LEVEL_UP_CHANNEL_ID is not set: not announcing new levels", file=sys.stderr)
-    if not bot.levels.manager_id:
-        print("XP_MANAGER_ID is not set: nobody can use ?addxp and the like", file=sys.stderr)
+    if not bot.manager_id:
+        print("MANAGER_ID is not set: nobody can use ?costs, ?addxp and the like", file=sys.stderr)
     bot.tree.add_command(ping)
     bot.tree.add_command(about)
     bot.tree.add_command(textreact.menu)

@@ -14,6 +14,7 @@ from pathlib import Path
 
 import aiohttp
 
+import costs
 import models
 
 log = logging.getLogger("redwood.news")
@@ -141,6 +142,7 @@ class News:
             except (aiohttp.ClientError, ValueError) as error:
                 log.error("News request failed: %s: %s", type(error).__name__, error)
                 raise NewsError("I can't get the news right now. Try again later.")
+            costs.tally.claude(models.NEWS, data)
             blocks += data["content"]
             if data.get("stop_reason") != "pause_turn":
                 return blocks
