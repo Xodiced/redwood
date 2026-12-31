@@ -14,6 +14,8 @@ from pathlib import Path
 
 import aiohttp
 
+import models
+
 log = logging.getLogger("redwood.news")
 
 API_URL = "https://api.anthropic.com/v1/messages"
@@ -59,10 +61,9 @@ class NewsError(Exception):
 
 class News:
     def __init__(
-        self, api_key: str, model: str, server_limit: int, person_limit: int, file: Path
+        self, api_key: str, server_limit: int, person_limit: int, file: Path
     ):
         self.api_key = api_key
-        self.model = model
         self.server_limit = server_limit
         self.person_limit = person_limit
         self.file = file
@@ -110,9 +111,10 @@ class News:
         blocks: list[dict] = []
         for attempt in range(3):
             body = {
-                "model": self.model,
+                "model": models.NEWS,
                 "max_tokens": 4000,
-                "output_config": {"effort": "low"},
+                # At "low", Haiku sometimes skips searching.
+                "output_config": {"effort": "medium"},
                 "system": PROMPT,
                 "messages": messages,
                 "tools": [

@@ -1471,8 +1471,7 @@ def main() -> None:
         sys.exit("DISCORD_GUILD_ID must be your server's numeric ID")
 
     api_key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
-    model = os.environ.get("CLAUDE_MODEL", "").strip() or "claude-haiku-5-5"
-    brain = Brain(api_key, model) if api_key else None
+    brain = Brain(api_key) if api_key else None
 
     flux_key = os.environ.get("BFL_API_KEY", "").strip()
     artist = None
@@ -1501,7 +1500,6 @@ def main() -> None:
     if api_key:
         news = News(
             api_key,
-            model,
             server_limit=daily_limit("NEWS_DAILY_LIMIT", 20),
             person_limit=daily_limit("NEWS_PERSON_LIMIT", 5),
             file=DATA_DIR / "news.json",

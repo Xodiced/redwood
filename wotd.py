@@ -12,6 +12,7 @@ import random
 from datetime import date
 from pathlib import Path
 
+import models
 from brain import AMERICAN
 
 log = logging.getLogger("redwood.wotd")
@@ -305,7 +306,9 @@ class WordOfTheDay:
     async def _ask(self, brain) -> dict | None:
         kind, definition = self.words[self.word]
         request = f"Word: {self.word}\nPart of speech: {kind}\nDefinition: {definition}"
-        answer = await brain._complete(PROMPT, [{"role": "user", "content": request}])
+        answer = await brain._complete(
+            PROMPT, [{"role": "user", "content": request}], models.WORD_OF_THE_DAY
+        )
         if answer is None:
             return None
         try:

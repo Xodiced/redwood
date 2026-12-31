@@ -8,6 +8,7 @@ import re
 
 import discord
 
+import models
 from brain import AMERICAN
 
 MESSAGES = 20  # how many of their messages to judge
@@ -63,7 +64,9 @@ async def verdict(brain, name: str, messages: list[str]) -> str:
     """Have Claude judge someone, and return what to say."""
     evidence = "\n".join(f"{i}. {text}" for i, text in enumerate(messages, 1))
     request = f"The accused: {name}\nTheir messages:\n{evidence}"
-    answer = await brain._complete(PROMPT, [{"role": "user", "content": request}])
+    answer = await brain._complete(
+        PROMPT, [{"role": "user", "content": request}], models.JUDGE
+    )
     if answer is None:
         return "The judge is drunk. Court is adjourned. Try again later."
     if "verdict" not in answer.casefold():  # SKIP, or Claude declined in words

@@ -13,6 +13,7 @@ from collections import deque
 
 import discord
 
+import models
 from brain import AMERICAN
 
 log = logging.getLogger("redwood.wouldyourather")
@@ -126,7 +127,9 @@ class Questions:
         if self.recent:
             used = "\n".join(f"- {a} / {b}" for a, b in self.recent)
             request += f"\nAlready used:\n{used}"
-        answer = await brain._complete(PROMPT, [{"role": "user", "content": request}])
+        answer = await brain._complete(
+            PROMPT, [{"role": "user", "content": request}], models.WOULD_YOU_RATHER
+        )
         if answer is None:
             return None
         if "[" not in answer:

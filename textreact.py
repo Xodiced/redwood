@@ -17,6 +17,7 @@ import discord
 from discord import app_commands
 
 import context
+import models
 import slash
 
 log = logging.getLogger("redwood.textreact")
@@ -133,7 +134,9 @@ async def choose(brain, subject: str) -> list[str]:
         _used.update(day=today, count=0)
     if brain is not None and _used["count"] < daily_limit:
         _used["count"] += 1
-        answer = await brain._complete(PROMPT, [{"role": "user", "content": f"Subject: {subject}"}])
+        answer = await brain._complete(
+            PROMPT, [{"role": "user", "content": f"Subject: {subject}"}], models.TEXTREACT
+        )
         if answer is not None:
             emojis = find_emojis(answer)
             if not emojis:
