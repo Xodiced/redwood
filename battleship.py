@@ -41,6 +41,7 @@ class Player:
     def __init__(
         self, id: int, name: str, is_bot: bool = False, ready: bool = False,
         fleet: dict[str, list[int]] | None = None, shots: list[int] | None = None,
+        aim: list[int | None] | None = None, moving: str = "Carrier",
     ):
         self.id = id
         self.name = name
@@ -48,6 +49,8 @@ class Player:
         self.ready = ready or is_bot
         self.fleet = fleet or random_fleet()  # ship -> its squares, 0 to 99
         self.shots = shots or []  # squares the other player has fired at
+        self.aim = aim or [None, None]  # the row and column picked in the menus
+        self.moving = moving  # the ship picked in the placing menu
 
     def sunk(self, ship: str) -> bool:
         return all(square in self.shots for square in self.fleet[ship])
@@ -121,9 +124,18 @@ def parse_fleet(orders: dict[str, str]) -> dict[str, list[int]]:
     return fleet
 
 
+WAYS = {"left": (0, -1), "up": (-1, 0), "down": (1, 0), "right": (0, 1)}  # rows and columns
+
+
+def lie(squares: list[int]) -> tuple[int, bool]:
+    """Where a ship starts, and whether it points down."""
+    return squares[0], squares[1] - squares[0] == SIZE
+
+
 def describe(squares: list[int]) -> str:
     """The opposite of parse_fleet, for one ship."""
-    return f"{name_of(squares[0])} {'down' if squares[1] - squares[0] == SIZE else 'across'}"
+    start, down = lie(squares)
+    return f"{name_of(start)} {'down' if down else 'across'}"
 
 
 # The rules
@@ -131,6 +143,7 @@ def describe(squares: list[int]) -> str:
 
 class Game:
     def __init__(self, players: list[Player]):
+        self.id = random.getrandbits(32)  # so "are you sure?" can't end a later game
         self.players = players
         self.fighting = False  # False while people place their ships
         self.turn = 0  # player number
@@ -147,6 +160,7 @@ class Game:
     @classmethod
     def from_dict(cls, data: dict) -> "Game":
         game = cls([])
+        data = {"id": game.id, **data}  # games saved before there were ids
         if set(data) != set(vars(game)):
             raise ValueError("not a saved game")
         vars(game).update(data)
@@ -173,6 +187,57 @@ class Game:
 
     def arrange(self, who: int, orders: dict[str, str]) -> None:
         self._placing(who).fleet = parse_fleet(orders)
+
+    def spot_for(self, who: int, start: int, down: bool) -> list[int] | None:
+        """Where the ship being moved would lie, or None if it doesn't fit."""
+        player = self.players[who]
+        squares = squares_from(start, SHIPS[player.moving], down)
+        others = {square for ship, taken in player.fleet.items() if ship != player.moving for square in taken}
+        return None if squares is None or others.intersection(squares) else squares
+
+    def nudged(self, who: int, way: str) -> list[int] | None:
+        """The next place the ship fits in that direction, hopping over others."""
+        start, down = lie(self.players[who].fleet[self.players[who].moving])
+        row, column = divmod(start, SIZE)
+        rows, columns = WAYS[way]
+        while 0 <= (row := row + rows) < SIZE and 0 <= (column := column + columns) < SIZE:
+            if squares := self.spot_for(who, row * SIZE + column, down):
+                return squares
+        return None
+
+    def turned(self, who: int) -> list[int] | None:
+        """The ship facing the other way, as near as it fits."""
+        start, down = lie(self.players[who].fleet[self.players[who].moving])
+        return self._nearest(who, start, not down, range(SIZE * SIZE))
+
+    def in_row(self, who: int, row: int) -> list[int] | None:
+        """The ship starting in that row, as near its column as it fits."""
+        start, down = lie(self.players[who].fleet[self.players[who].moving])
+        return self._nearest(who, start, down, range(row * SIZE, (row + 1) * SIZE))
+
+    def in_column(self, who: int, column: int) -> list[int] | None:
+        """The ship starting in that column, in the row it's in now."""
+        start, down = lie(self.players[who].fleet[self.players[who].moving])
+        return self.spot_for(who, start // SIZE * SIZE + column, down)
+
+    def _nearest(self, who: int, start: int, down: bool, choices) -> list[int] | None:
+        def distance(squares: list[int]) -> int:
+            return abs(squares[0] // SIZE - start // SIZE) + abs(squares[0] % SIZE - start % SIZE)
+
+        return min(filter(None, (self.spot_for(who, i, down) for i in choices)), key=distance, default=None)
+
+    def move_ship(self, who: int, how: str, number: int = 0) -> None:
+        """Move the chosen ship, from the buttons and menus."""
+        player = self._placing(who)
+        if how == "turn":
+            squares = self.turned(who)
+        elif how in WAYS:
+            squares = self.nudged(who, how)
+        else:
+            squares = self.in_row(who, number) if how == "torow" else self.in_column(who, number)
+        if squares is None:
+            raise BattleshipError(f"Your {player.moving} doesn't fit there.")
+        player.fleet[player.moving] = squares
 
     def set_ready(self, who: int) -> None:
         self._placing(who).ready = True
@@ -206,6 +271,23 @@ class Game:
                 self.winner = who
                 return
         self.turn = 1 - who
+
+    def open_columns(self, who: int, row: int) -> list[int]:
+        """The columns in that row this player hasn't fired at."""
+        shots = self.players[1 - who].shots
+        return [column for column in range(SIZE) if row * SIZE + column not in shots]
+
+    def aimed(self, who: int) -> int | None:
+        """The square picked in the menus, if both are picked and it's a new one."""
+        row, column = self.players[who].aim
+        if row is None or column not in self.open_columns(who, row):
+            return None
+        return row * SIZE + column
+
+    def surrender(self, who: int) -> None:
+        self.fighting = True
+        self.winner = 1 - who
+        self.news = [f"🏳️ {self.label(who)} surrendered."]
 
     def play_bot(self) -> None:
         """Take the computer player's turn, if it's up."""
@@ -265,7 +347,7 @@ class Game:
         else:
             lines.append(
                 f"\n<@{self.players[self.turn].id}>, your shot at {COLORS[1 - self.turn]} waters: "
-                "press **Fire** or type `?battleship b7`"
+                "pick a row and a column below, then **Fire**, or type `?battleship b7`"
             )
         return "\n".join(lines)
 
@@ -273,6 +355,7 @@ class Game:
 # The picture
 
 HULL, HULL_EDGE = (120, 128, 138), (58, 64, 74)
+CHOSEN, CHOSEN_EDGE = (242, 190, 66), (128, 84, 16)  # the ship being moved
 WRECK, WRECK_EDGE = (66, 58, 60), (34, 28, 30)
 FLAME, CORE, SPLASH = (220, 52, 40), (255, 204, 72), (246, 250, 252)
 
@@ -283,10 +366,10 @@ def _board() -> bytes:
 
 
 @cache
-def tile(part: str, sunk: bool, mark: str) -> tuple[tuple[int, int, int], ...]:
+def tile(part: str, state: str, mark: str) -> tuple[tuple[int, int, int], ...]:
     """One square's pixels. `part` is which bit of a ship is in it, if any:
     "left", "middle" or "right", or "top", "center" or "bottom" when it's
-    pointing down. `mark` is "", "hit" or "miss"."""
+    pointing down. `state` is "", "sunk" or "chosen". `mark` is "", "hit" or "miss"."""
     size = CELL - 1
     middle = size / 2
 
@@ -305,13 +388,14 @@ def tile(part: str, sunk: bool, mark: str) -> tuple[tuple[int, int, int], ...]:
         return (x - middle) ** 2 + (y - middle) ** 2 <= radius * radius
 
     layers = []
+    fill, edge = {"sunk": (WRECK, WRECK_EDGE), "chosen": (CHOSEN, CHOSEN_EDGE)}.get(state, (HULL, HULL_EDGE))
     if part:
         layers += [
-            (lambda x, y: in_hull(x, y, 15), WRECK_EDGE if sunk else HULL_EDGE),
-            (lambda x, y: in_hull(x, y, 12.5), WRECK if sunk else HULL),
+            (lambda x, y: in_hull(x, y, 15), edge),
+            (lambda x, y: in_hull(x, y, 12.5), fill),
         ]
         if not mark:
-            layers.append((lambda x, y: in_disc(x, y, 5), HULL_EDGE))
+            layers.append((lambda x, y: in_disc(x, y, 5), edge))
     if mark == "hit":
         layers += [(lambda x, y: in_disc(x, y, 11), FLAME), (lambda x, y: in_disc(x, y, 5), CORE)]
     elif mark == "miss":
@@ -332,16 +416,17 @@ def tile(part: str, sunk: bool, mark: str) -> tuple[tuple[int, int, int], ...]:
     return tuple(pixels)
 
 
-def picture(game: Game, viewer: int | None = None) -> bytes:
+def picture(game: Game, viewer: int | None = None, placing: bool = False) -> bytes:
     """Draw both boards as a PNG. Ships only show if they're sunk, if they're
-    the viewer's own, or once the game is over."""
+    the viewer's own, or once the game is over. `placing` draws only the
+    viewer's half, with the ship they're moving picked out."""
     pixels = bytearray(_board())
     table = bytearray(bytes.fromhex(PALETTE))
     known: dict[tuple, int] = {}
     size = CELL - 1
     for who, player in enumerate(game.players):
         left, top = CORNERS[who]
-        squares = {square: ("", False, "miss") for square in player.shots}
+        squares = {square: ("", "", "miss") for square in player.shots}
         for ship, spots in player.fleet.items():
             sunk = player.sunk(ship)
             visible = sunk or viewer == who or game.winner is not None
@@ -351,9 +436,10 @@ def picture(game: Game, viewer: int | None = None) -> bytes:
                 if visible:
                     end = 0 if i == 0 else 2 if i == len(spots) - 1 else 1
                     part = (("top", "center", "bottom") if down else ("left", "middle", "right"))[end]
-                    squares[square] = (part, sunk, mark)
+                    chosen = placing and viewer == who and ship == player.moving
+                    squares[square] = (part, "sunk" if sunk else "chosen" if chosen else "", mark)
                 elif mark:
-                    squares[square] = ("", False, mark)
+                    squares[square] = ("", "", mark)
         for square, look in squares.items():
             row, column = divmod(square, SIZE)
             start = (top + row * CELL + 1) * WIDTH + left + column * CELL + 1
@@ -369,17 +455,19 @@ def picture(game: Game, viewer: int | None = None) -> bytes:
     def chunk(kind: bytes, body: bytes) -> bytes:
         return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
 
-    rows = b"".join(b"\0" + pixels[y * WIDTH:(y + 1) * WIDTH] for y in range(HEIGHT))
+    width = WIDTH // 2 if placing else WIDTH
+    edge = width if placing and viewer == 1 else 0
+    rows = b"".join(b"\0" + pixels[y * WIDTH + edge:y * WIDTH + edge + width] for y in range(HEIGHT))
     return b"".join([
-        b"\x89PNG\r\n\x1a\n", chunk(b"IHDR", struct.pack(">IIBBBBB", WIDTH, HEIGHT, 8, 3, 0, 0, 0)),
+        b"\x89PNG\r\n\x1a\n", chunk(b"IHDR", struct.pack(">IIBBBBB", width, HEIGHT, 8, 3, 0, 0, 0)),
         chunk(b"PLTE", bytes(table)), chunk(b"IDAT", zlib.compress(rows, 6)), chunk(b"IEND", b""),
     ])
 
 
-async def draw(game: Game, viewer: int | None = None) -> discord.File:
+async def draw(game: Game, viewer: int | None = None, placing: bool = False) -> discord.File:
     frozen = Game.from_dict(json.loads(json.dumps(game.to_dict())))
     # In another thread, so the rest of the bot isn't held up.
-    return discord.File(io.BytesIO(await asyncio.to_thread(picture, frozen, viewer)), "battleship.png")
+    return discord.File(io.BytesIO(await asyncio.to_thread(picture, frozen, viewer, placing)), "battleship.png")
 
 
 # Running games in Discord
@@ -387,13 +475,13 @@ async def draw(game: Game, viewer: int | None = None) -> discord.File:
 RULES = f"""🚢 **How to play**
 Sink the other fleet before they sink yours. Everyone has five ships: {', '.join(f'{ship} ({n})' for ship, n in SHIPS.items())}.
 
-1. Press **My fleet** to see your ships. Shuffle them, place them yourself, or keep them as they are, then press **I'm ready**
-2. Take turns to fire one shot, with the **Fire** button or `?battleship b7`
+1. Press **My fleet** to see your ships. Keep them, shuffle them, or pick a ship and move it with the menus and arrows, then press **I'm ready**
+2. Take turns to fire one shot. Pick a row and a column and press **Fire**, press **Random shot**, or type `?battleship b7`
 3. 💥 is a hit and 🌊 is a miss. I'll say when a ship is sunk
 
 `?battleship @someone` challenges a person, and `?battleship` on its own plays me, or brings back the board
-`?battleship skip`: when they've been gone {SKIP_MINUTES} minutes, I'll take their turn
-`?battleship quit`: surrender · `?battleship stop`: call it off
+**Skip them** or `?battleship skip`: when they've been gone {SKIP_MINUTES} minutes, I'll take their turn
+**Surrender** or `?battleship quit`: give up · `?battleship stop`: call it off, and nobody wins
 -# Your ships only ever show in messages that you alone can see, until the game is over."""
 
 PEOPLE_ONLY = discord.AllowedMentions(everyone=False, roles=False, users=True)
@@ -406,9 +494,11 @@ class Battleship:
         self.bot = bot
         self.file = file
         self.games: dict[int, Game] = {}  # channel ID -> game
+        self.posting: dict[int, asyncio.Lock] = {}  # channel ID -> held while showing something
         # Games need more commands than the usual limit on witty replies.
         self.limit = commands.CooldownMapping.from_cooldown(20, 30, commands.BucketType.user)
         self._load()
+        bot.add_dynamic_items(Press)
 
     def _load(self) -> None:
         try:
@@ -476,15 +566,12 @@ class Battleship:
         if word in ("stop", "cancel"):
             if who is None and not channel.permissions_for(user).manage_messages:
                 raise BattleshipError("Only the players, or a moderator, can stop it.")
-            self._close(channel.id)
-            await self.bot.say(message, "🚢 Battle called off. Everyone go home.")
+            await self._call_off(channel, game, user)
             return
         if who is None:
             raise BattleshipError("You're not in this battle.")
         if word in ("quit", "surrender"):
-            game.fighting = True
-            game.winner = 1 - who
-            game.news = [f"🏳️ {game.label(who)} surrendered."]
+            game.surrender(who)
         elif word == "skip":
             self._skip(game, who)
         elif word == "ready":
@@ -497,18 +584,23 @@ class Battleship:
         await self.show(channel, game)
 
     async def _start(self, message, target) -> None:
-        user, me = message.author, self.bot.user
-        if target is not None and target.id == user.id:
-            raise BattleshipError("You can't fight yourself. Type `?battleship` to play me.")
-        if target is not None and target.bot and target.id != me.id:
-            raise BattleshipError("That bot gets seasick. I don't, though: `?battleship`")
-        if target is None or target.id == me.id:
-            opponent = Player(me.id, "Redwood", is_bot=True)
-        else:
-            opponent = Player(target.id, discord.utils.escape_markdown(target.display_name))
+        await self._begin(message.channel, message.author, target or self.bot.user)
+
+    async def _begin(self, channel, user, target) -> None:
+        """Start a game between two people, or one person and the bot."""
+        opponent = self._opponent(user, target)
         captain = Player(user.id, discord.utils.escape_markdown(user.display_name))
-        game = self.games[message.channel.id] = Game([captain, opponent])
-        await self.show(message.channel, game)
+        game = self.games[channel.id] = Game([captain, opponent])
+        await self.show(channel, game)
+
+    def _opponent(self, user, target) -> Player:
+        if target.id == user.id:
+            raise BattleshipError("You can't fight yourself. Type `?battleship` to play me.")
+        if target.id == self.bot.user.id:
+            return Player(target.id, "Redwood", is_bot=True)
+        if target.bot:
+            raise BattleshipError("That bot gets seasick. I don't, though: `?battleship`")
+        return Player(target.id, discord.utils.escape_markdown(target.display_name))
 
     @staticmethod
     def _skip(game: Game, who: int) -> None:
@@ -524,36 +616,60 @@ class Battleship:
             game.set_ready(late)
         game.news.insert(0, f"⏭️ I took over for {game.label(late)} this once.")
 
-    async def show(self, channel, game: Game, interaction: discord.Interaction | None = None) -> None:
-        """Show the board. This updates it in place if `interaction` came from
-        its own button, and otherwise posts it again and clears up the old one."""
-        over = game.winner is not None
-        if over and self.games.get(channel.id) is game:
-            self.games.pop(channel.id)
-        self._save()
-        content, old = game.text()[:2000], game.message_id
-        view = None if over else Controls(["fleet", "fire", "rules"] if game.fighting else ["fleet", "rules"])
-        file = await draw(game)
-        if interaction is not None:
-            await interaction.edit_original_response(
-                content=content, attachments=[file], view=view, allowed_mentions=PEOPLE_ONLY
-            )
-            return
-        try:
-            sent = await channel.send(
-                content, file=file, allowed_mentions=PEOPLE_ONLY, **({"view": view} if view else {})
-            )
-        except discord.HTTPException as error:
-            log.warning("Could not show the board in #%s: %s", channel, error)
-            return
-        game.message_id = sent.id
-        if not over:
+    def _lock(self, channel_id: int) -> asyncio.Lock:
+        """Keeps updates in order when buttons are pressed quickly."""
+        return self.posting.setdefault(channel_id, asyncio.Lock())
+
+    async def show(self, channel, game: Game, in_place: bool = False) -> None:
+        """Show the board. This updates the one that's there if `in_place`, and
+        otherwise posts it again and clears up the old one."""
+        async with self._lock(channel.id):
+            if self.games.get(channel.id) is not game:
+                return  # it ended while this was waiting
+            over = game.winner is not None
+            if over:
+                self.games.pop(channel.id)
             self._save()
-        if old:
+            content, old = game.text()[:2000], game.message_id
+            file = await draw(game)
+            if in_place and old:
+                try:
+                    await channel.get_partial_message(old).edit(
+                        content=content, attachments=[file], view=board_controls(game), allowed_mentions=PEOPLE_ONLY
+                    )
+                    return
+                except discord.HTTPException as error:
+                    log.warning("Could not update the board in #%s: %s", channel, error)
+                    file = await draw(game)  # the first one's been read
             try:
-                await channel.get_partial_message(old).delete()
-            except discord.HTTPException:
-                pass  # somebody beat us to it
+                sent = await channel.send(
+                    content, file=file, allowed_mentions=PEOPLE_ONLY, view=board_controls(game)
+                )
+            except discord.HTTPException as error:
+                log.warning("Could not show the board in #%s: %s", channel, error)
+                return
+            game.message_id = sent.id
+            if not over:
+                self._save()
+            if old:
+                try:
+                    await channel.get_partial_message(old).delete()
+                except discord.HTTPException:
+                    pass  # somebody beat us to it
+
+    async def _call_off(self, channel, game: Game, user) -> None:
+        """End the game with no winner, and say so in place of the board."""
+        async with self._lock(channel.id):
+            if self.games.get(channel.id) is not game:
+                raise BattleshipError("That battle's already over.")
+            self._close(channel.id)
+            name = discord.utils.escape_markdown(user.display_name)
+            text = f"🚢 **{name}** called off the battle. Everyone go home."
+            try:
+                await channel.send(text, allowed_mentions=discord.AllowedMentions.none())
+                await channel.get_partial_message(game.message_id).delete()
+            except discord.HTTPException as error:
+                log.warning("Could not clear the board in #%s: %s", channel, error)
 
     def _close(self, channel_id: int) -> None:
         self.games.pop(channel_id, None)
@@ -561,67 +677,179 @@ class Battleship:
 
     # Buttons
 
-    async def press(self, interaction: discord.Interaction, name: str) -> None:
+    async def press(self, interaction: discord.Interaction, name: str, extra: str, values: list) -> None:
+        """Handle any button or menu. `extra` is what came after its name in
+        its custom_id, and `values` is what was picked, if it's a menu."""
         try:
-            await self._pressed(interaction, name)
+            await self._pressed(interaction, name, extra, values)
         except BattleshipError as error:
-            await interaction.response.send_message(str(error), ephemeral=True)
+            if interaction.response.is_done():
+                await interaction.followup.send(str(error), ephemeral=True)
+            else:
+                await interaction.response.send_message(str(error), ephemeral=True)
 
-    def _find(self, interaction: discord.Interaction) -> tuple[Game, int]:
-        """The game a button belongs to, and who pressed it."""
+    def _game(self, interaction: discord.Interaction) -> Game:
+        """The game a button belongs to."""
         game = self.games.get(interaction.channel_id)
         message = interaction.message
         if game is None or not (message.flags.ephemeral or message.id == game.message_id):
             raise BattleshipError("That one's out of date. Type `?battleship` for the latest.")
+        return game
+
+    def _find(self, interaction: discord.Interaction) -> tuple[Game, int]:
+        """The game a button belongs to, and who pressed it."""
+        game = self._game(interaction)
         who = game.number(interaction.user.id)
         if who is None:
             raise BattleshipError("You're not in this battle.")
         return game, who
 
-    async def _pressed(self, interaction: discord.Interaction, name: str) -> None:
-        response = interaction.response
+    async def _pressed(self, interaction: discord.Interaction, name: str, extra: str, values: list) -> None:
+        response, channel = interaction.response, interaction.channel
         if name == "rules":
             await response.send_message(RULES, ephemeral=True)
             return
+        if name == "again":
+            await self._rematch(interaction, [int(player) for player in extra.split(":")])
+            return
+        if name == "stay":
+            await response.edit_message(content="⚓ The battle goes on.", view=None)
+            return
+        if name in ("quit", "stop"):  # moderators can call off other people's games
+            game = self._game(interaction)
+            who = game.number(interaction.user.id)
+            if who is None and not interaction.permissions.manage_messages:
+                raise BattleshipError("Only the players, or a moderator, can stop it.")
+            if name == "quit":
+                await response.send_message(ephemeral=True, **are_you_sure(game, who))
+                return
+            self._same_game(game, extra)
+            await response.edit_message(content="🚢 Called off.", view=None)
+            await self._call_off(channel, game, interaction.user)
+            return
+
         game, who = self._find(interaction)
+        against_bot = game.players[1 - who].is_bot
         if name == "fleet":
             await response.send_message(ephemeral=True, **await self._private(game, who))
-        elif name == "shuffle":
-            game.shuffle(who)
-            self._save()
-            await self._update_private(interaction, game, who)
         elif name == "place":
             await response.send_modal(PlaceShips(game._placing(who).fleet))
+        elif name == "shuffle":
+            game.shuffle(who)
+            await self._update_private(interaction, game, who)
+        elif name == "ship":
+            game._placing(who).moving = values[0]
+            await self._update_private(interaction, game, who)
+        elif name in MOVES:
+            game.move_ship(who, name, int(values[0]) if values else 0)
+            await self._update_private(interaction, game, who)
         elif name == "ready":
             game.set_ready(who)
             game.play_bot()
-            self._save()
             await self._update_private(interaction, game, who)
-            await self.show(interaction.channel, game)
-        elif name == "fire":
-            if who != game.turn:
-                raise BattleshipError(f"It's {game.label(game.turn)}'s turn.")
-            await response.send_modal(FireShot())
+            await self.show(channel, game, in_place=against_bot)
+        elif name == "person":
+            if not against_bot or game.fighting:
+                raise BattleshipError("It's too late to change who you're fighting.")
+            game.players[1 - who] = self._opponent(interaction.user, values[0])
+            game.moved_at = time.time()
+            await response.defer()
+            await self.show(channel, game)  # a new message, so they get a ping
+        elif name == "skip":
+            self._skip(game, who)
+            await response.defer()
+            await self.show(channel, game)
+        elif name == "surrender":
+            self._same_game(game, extra)
+            game.surrender(who)
+            await response.edit_message(content="🏳️ You surrendered.", view=None)
+            await self.show(channel, game, in_place=against_bot)
+        elif name in ("row", "column", "fire", "random"):
+            await self._aim(interaction, game, who, name, extra, values)
+
+    @staticmethod
+    def _same_game(game: Game, extra: str) -> None:
+        if str(game.id) != extra:
+            raise BattleshipError("That was for an earlier battle.")
+
+    async def _aim(
+        self, interaction: discord.Interaction, game: Game, who: int, name: str, extra: str, values: list,
+    ) -> None:
+        """Handle the menus and buttons for firing."""
+        if game.fighting and who != game.turn:
+            raise BattleshipError(f"It's {game.label(game.turn)}'s turn.")
+        player = game.players[who]
+        square = game.aimed(who)
+        if name == "random":
+            if extra != str(len(game.players[1 - who].shots)):
+                await interaction.response.defer()  # pressed twice, or before the board caught up
+                return
+            square = random.choice([i for i in range(SIZE * SIZE) if i not in game.players[1 - who].shots])
+        elif name in ("row", "column"):
+            player.aim[name == "column"] = int(values[0])
+        if name in ("row", "column") or square is None:
+            # A board from before there were menus also gets them this way.
+            await interaction.response.defer()
+            async with self._lock(interaction.channel_id):
+                if game.message_id == interaction.message.id and self.games.get(interaction.channel_id) is game:
+                    try:
+                        await interaction.edit_original_response(view=board_controls(game))
+                    except discord.HTTPException as error:
+                        log.warning("Could not update the menus in #%s: %s", interaction.channel, error)
+            return
+        game.fire(who, square)
+        game.play_bot()
+        await interaction.response.defer()
+        # Another person needs a new message, or they wouldn't get a ping.
+        await self.show(interaction.channel, game, in_place=game.players[1 - who].is_bot)
+
+    async def _rematch(self, interaction: discord.Interaction, players: list[int]) -> None:
+        user, channel = interaction.user, interaction.channel
+        if user.id not in players:
+            raise BattleshipError("That's for the two who played. Type `?battleship` to start your own.")
+        if channel.id in self.games:
+            raise BattleshipError("There's already a game here. Finish it or `?battleship stop`.")
+        foe = next(player for player in players if player != user.id)
+        await interaction.response.defer()
+        if foe == self.bot.user.id:
+            target = self.bot.user
+        else:
+            try:
+                target = interaction.guild.get_member(foe) or await interaction.guild.fetch_member(foe)
+            except discord.HTTPException:
+                raise BattleshipError("I can't find them in this server any more.")
+            if channel.id in self.games:  # someone was quicker
+                raise BattleshipError("There's already a game here. Finish it or `?battleship stop`.")
+        await self._begin(channel, user, target)
+        try:
+            await interaction.edit_original_response(view=None)
+        except discord.HTTPException as error:
+            log.warning("Could not clear the rematch button in #%s: %s", channel, error)
 
     async def _private(self, game: Game, who: int) -> dict:
         """One player's own view, for a message that only they can see."""
         player = game.players[who]
         if game.fighting or player.ready:
-            text, names = f"{COLORS[who]} Your fleet. Keep it to yourself.", []
-        else:
-            text = (
-                f"{COLORS[who]} **Your fleet**, on the {'left' if who == 0 else 'right'}. Shuffle until you "
-                "like it, or place the ships yourself."
-            )
-            names = ["shuffle", "place", "ready"]
-        extras = {"view": Controls(names)} if names else {}
-        return {"content": text, "file": await draw(game, viewer=who), **extras}
+            text = f"{COLORS[who]} Your fleet. Keep it to yourself."
+            return {"content": text, "file": await draw(game, viewer=who)}
+        text = (
+            f"{COLORS[who]} **Your fleet.** Shuffle until you like it, or pick a ship and move it. "
+            f"You're moving your **{player.moving}**, in gold, at **{describe(player.fleet[player.moving])}**."
+        )
+        file = await draw(game, viewer=who, placing=True)
+        return {"content": text, "file": file, "view": fleet_controls(game, who)}
 
     async def _update_private(self, interaction: discord.Interaction, game: Game, who: int) -> None:
-        look = await self._private(game, who)
-        await interaction.response.edit_message(
-            content=look["content"], attachments=[look["file"]], view=look.get("view")
-        )
+        self._save()
+        await interaction.response.defer()
+        async with self._lock(interaction.channel_id):
+            look = await self._private(game, who)
+            try:
+                await interaction.edit_original_response(
+                    content=look["content"], attachments=[look["file"]], view=look.get("view")
+                )
+            except discord.HTTPException as error:
+                log.warning("Could not update a fleet in #%s: %s", interaction.channel, error)
 
     async def placed(self, interaction: discord.Interaction, orders: dict[str, str]) -> None:
         """Handle the form for placing ships by hand."""
@@ -631,61 +859,130 @@ class Battleship:
         except BattleshipError as error:
             await interaction.response.send_message(f"{error} Nothing was moved.", ephemeral=True)
             return
-        self._save()
         await self._update_private(interaction, game, who)
 
-    async def fired(self, interaction: discord.Interaction, text: str) -> None:
-        """Handle the form for firing."""
-        try:
-            game, who = self._find(interaction)
-            game.fire(who, parse_square(text))
-        except BattleshipError as error:
-            await interaction.response.send_message(str(error), ephemeral=True)
-            return
-        game.play_bot()
-        # Another person needs a new message, or they wouldn't get a ping.
-        quiet = game.players[1 - who].is_bot
-        await interaction.response.defer()
-        await self.show(interaction.channel, game, interaction if quiet else None)
+
+MOVES = (*WAYS, "turn", "torow", "tocolumn")
+GRAY, BLUE = discord.ButtonStyle.secondary, discord.ButtonStyle.primary
+GREEN, RED = discord.ButtonStyle.success, discord.ButtonStyle.danger
 
 
-BUTTONS = {  # name -> (label, emoji, style)
-    "fleet": ("My fleet", "🚢", discord.ButtonStyle.primary),
-    "fire": ("Fire", "🎯", discord.ButtonStyle.danger),
-    "rules": ("How to play", "❔", discord.ButtonStyle.secondary),
-    "shuffle": ("Shuffle", "🔀", discord.ButtonStyle.secondary),
-    "place": ("Place them myself", "✏️", discord.ButtonStyle.secondary),
-    "ready": ("I'm ready", "⚓", discord.ButtonStyle.success),
-}
+class Press(discord.ui.DynamicItem[discord.ui.Item],
+            template=r"redwood:battleship:(?P<name>[a-z]+):?(?P<extra>[\d:]*)"):
+    """Any button or menu in the game. Discord sends back its custom_id, which
+    says what to do, so they all keep working after a restart."""
+
+    def __init__(self, item: discord.ui.Item):
+        super().__init__(item)
+
+    @classmethod
+    async def from_custom_id(cls, interaction, item, match):
+        return cls(item)
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        match = self.template.fullmatch(self.custom_id)
+        values = getattr(self.item, "values", [])
+        await interaction.client.battleship.press(interaction, match["name"], match["extra"], values)
 
 
 class Controls(discord.ui.View):
-    """Some of the buttons above. Their custom_ids let them work after a
-    restart, once the bot has registered a view with all of them."""
+    """The buttons and menus under a message. bot.py makes an empty one when
+    it starts, which does nothing: Press handles them all."""
 
-    def __init__(self, names=tuple(BUTTONS)):
+    def __init__(self):
         super().__init__(timeout=None)
-        for name in names:
-            label, emoji, style = BUTTONS[name]
-            button = discord.ui.Button(
-                label=label, emoji=emoji, style=style, custom_id=f"redwood:battleship:{name}"
-            )
-            button.callback = self._presser(name)
-            self.add_item(button)
 
-    @staticmethod
-    def _presser(name: str):
-        async def pressed(interaction: discord.Interaction) -> None:
-            await interaction.client.battleship.press(interaction, name)
+    def button(self, row: int, name: str, label: str | None, emoji: str, style=GRAY, disabled=False) -> None:
+        self.add_item(Press(discord.ui.Button(
+            label=label, emoji=emoji, style=style, row=row, disabled=disabled, custom_id=f"redwood:battleship:{name}",
+        )))
 
-        return pressed
+    def menu(self, row: int, name: str, hint: str, options: list[tuple], chosen=None) -> None:
+        """`options` are (value, label) or (value, label, description)."""
+        self.add_item(Press(discord.ui.Select(
+            custom_id=f"redwood:battleship:{name}", placeholder=hint, row=row,
+            options=[
+                discord.SelectOption(
+                    value=str(value), label=label, description=about[0] if about else None, default=value == chosen
+                )
+                for value, label, *about in options
+            ],
+        )))
 
 
-class FireShot(discord.ui.Modal, title="Fire!"):
-    square = discord.ui.TextInput(label="Which square?", placeholder="b7", min_length=2, max_length=5)
+def board_controls(game: Game) -> Controls:
+    """What goes under the board that everyone sees."""
+    view = Controls()
+    if game.winner is not None:
+        view.button(0, "again:" + ":".join(str(p.id) for p in game.players), "Rematch", "🔁", GREEN)
+        view.button(0, "rules", "How to play", "❔")
+        return view
+    against_bot = any(player.is_bot for player in game.players)
+    if not game.fighting:
+        view.button(0, "fleet", "My fleet", "🚢", BLUE)
+        if not against_bot and any(player.ready for player in game.players):
+            view.button(0, "skip", "Skip them", "⏭️")
+        view.button(0, "quit", "Call it off", "✖️")
+        view.button(0, "rules", "How to play", "❔")
+        if against_bot:
+            view.add_item(Press(discord.ui.UserSelect(
+                custom_id="redwood:battleship:person", placeholder="Fight a person instead of Redwood", row=1
+            )))
+        return view
+    who = game.turn
+    rows = [row for row in range(SIZE) if game.open_columns(who, row)]
+    row, column = game.players[who].aim
+    row = row if row in rows else None
+    columns = list(range(SIZE)) if row is None else game.open_columns(who, row)
+    view.menu(0, "row", "Pick a row", [(i, f"Row {ROWS[i]}") for i in rows], row)
+    view.menu(
+        1, "column", "Pick a column" + ("" if row is None else f" in row {ROWS[row]}"),
+        [(i, f"Column {i + 1}") for i in columns], column,
+    )
+    square = game.aimed(who)
+    view.button(
+        2, "fire", "Fire" if square is None else f"Fire at {name_of(square)}", "🎯", RED, disabled=square is None
+    )
+    view.button(2, f"random:{len(game.players[1 - who].shots)}", "Random shot", "🎲")
+    view.button(2, "fleet", "My fleet", "🚢", BLUE)
+    if not against_bot:
+        view.button(3, "skip", "Skip them", "⏭️")
+    view.button(3, "quit", "Surrender", "🏳️")
+    view.button(3, "rules", "How to play", "❔")
+    return view
 
-    async def on_submit(self, interaction: discord.Interaction) -> None:
-        await interaction.client.battleship.fired(interaction, self.square.value)
+
+def fleet_controls(game: Game, who: int) -> Controls:
+    """What goes under your own fleet while you place it."""
+    view, player = Controls(), game.players[who]
+    start, _ = lie(player.fleet[player.moving])
+    view.menu(
+        0, "ship", "Pick a ship to move",
+        [(ship, ship, f"{n} long, at {describe(player.fleet[ship])}") for ship, n in SHIPS.items()], player.moving,
+    )
+    rows = [(i, f"Starts in row {ROWS[i]}") for i in range(SIZE) if game.in_row(who, i)]
+    view.menu(1, "torow", "Move it to a row", rows, start // SIZE)
+    columns = [(i, f"Starts in column {i + 1}") for i in range(SIZE) if game.in_column(who, i)]
+    view.menu(2, "tocolumn", "Move it to a column", columns, start % SIZE)
+    for way, emoji in zip(WAYS, ("⬅️", "⬆️", "⬇️", "➡️")):
+        view.button(3, way, None, emoji, disabled=game.nudged(who, way) is None)
+    view.button(3, "turn", "Turn", "🔄", disabled=game.turned(who) is None)
+    view.button(4, "shuffle", "Shuffle", "🔀")
+    view.button(4, "place", "Type them in", "✏️")
+    view.button(4, "ready", "I'm ready", "⚓", GREEN)
+    return view
+
+
+def are_you_sure(game: Game, who: int | None) -> dict:
+    """The question before a game ends early. `who` is None for a moderator."""
+    view = Controls()
+    can_surrender = game.fighting and who is not None
+    if can_surrender:
+        view.button(0, f"surrender:{game.id}", "Yes, surrender", "🏳️", RED)
+    view.button(0, f"stop:{game.id}", "Call it off, nobody wins", "✖️", GRAY if can_surrender else RED)
+    view.button(0, "stay", "Keep playing", "⚓", GREEN)
+    text = f"Are you sure? If you surrender, {game.label(1 - who)} wins." if can_surrender else "Call off this battle?"
+    return {"content": text, "view": view}
 
 
 class PlaceShips(discord.ui.Modal, title="Place your ships"):
