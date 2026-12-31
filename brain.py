@@ -195,7 +195,11 @@ class Brain:
             history = deque(maxlen=MEMORY_TURNS * 2)
         question = {"role": "user", "content": f"{name}: {text[:MAX_INPUT]}"}
 
-        answer = await self._complete(PERSONA, [*history, question], models.CHAT)
+        # The instructions are the same every time and longer than most chats, so
+        # Claude keeps them for 5 minutes after each use. Sending them again in
+        # that time costs a twentieth as much. The first time costs 1.25x.
+        system = [{"type": "text", "text": PERSONA, "cache_control": {"type": "ephemeral"}}]
+        answer = await self._complete(system, [*history, question], models.CHAT)
         if answer is not None and answer != REFUSAL:
             history.extend([question, {"role": "assistant", "content": answer}])
             self.memory[channel_id] = (time.monotonic(), history)
@@ -231,7 +235,9 @@ class Brain:
         messages = [{"role": "user", "content": request}]
         return await self._complete(system, messages, models.JOKES)
 
-    async def _complete(self, system: str, messages: list[dict], model: str) -> str | None:
+    async def _complete(
+        self, system: str | list[dict], messages: list[dict], model: str
+    ) -> str | None:
         """Return Claude's text, REFUSAL if it declined, or None on failure.
         `model` is one of the choices in models.py."""
         try:
@@ -254,7 +260,9 @@ class Brain:
             answer = answer[:MAX_REPLY].rstrip() + "…"
         return answer
 
-    async def _ask(self, system: str, messages: list[dict], model: str) -> dict | None:
+    async def _ask(
+        self, system: str | list[dict], messages: list[dict], model: str
+    ) -> dict | None:
         if self.session is None:
             self.session = aiohttp.ClientSession(
                 timeout=aiohttp.ClientTimeout(total=25)
