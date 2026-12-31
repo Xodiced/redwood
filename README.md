@@ -6,8 +6,8 @@ use: there is no invite link and no support for running it elsewhere.
 
 Redwood is written in Python with discord.py. It runs on FreeBSD as the
 `redwood` service. Every command works as `?command` and `/command`, and
-`?help` lists them all by category: games, people, levels, utilities and
-settings.
+`?help` lists them all by category: games, people, levels, utilities,
+moderation and settings.
 
 ## Install or update on FreeBSD
 
