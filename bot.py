@@ -25,6 +25,7 @@ import cah
 import cleanup
 import connect4
 import context
+import contextlength
 import costs
 import eat
 import fastfetch
@@ -146,6 +147,7 @@ COMMANDS = {
     "risk": ("?risk", "Conquer the world, against friends or bots. `?risk rules` explains how to play", KINDS.risk_move, "games"),
     "monopoly": ("?monopoly", "Buy property and bankrupt your friends, or bots. `?monopoly rules` explains how to play", KINDS.monopoly_move, "games"),
     "costs": ("?costs", "What the paid services I use have cost so far. Manager only", KINDS.nothing, "settings"),
+    "context": ("?context", "How much of this channel's conversation with me I remember", KINDS.nothing, "settings"),
     "cleanup": ("?cleanup @someone", "Delete someone's last 50 messages in this channel. Needs the Manage Messages permission", KINDS.person, "moderation"),
 }
 
@@ -404,6 +406,8 @@ class Redwood(commands.Bot):
             await self.ship(message, rest)
         elif action == "costs":
             await self.show_costs(message)
+        elif action == "context":
+            await self.show_context(message)
         elif action == "cleanup":
             await self.clean_up(message, rest)
         elif action == "judge":
@@ -819,6 +823,18 @@ class Redwood(commands.Bot):
         if self.quip_limit.get_bucket(message).update_rate_limit():
             return
         await self.say(message, self.not_manager(message.author.id) or costs.tally.report())
+
+    async def show_context(self, message: discord.Message) -> None:
+        """Handle "?context"."""
+        if not message.channel.permissions_for(message.guild.me).send_messages:
+            return
+        if self.quip_limit.get_bucket(message).update_rate_limit():
+            return
+        answer = await self.while_typing(
+            message, lambda: contextlength.report(self.brain, message.channel.id)
+        )
+        if answer:
+            await self.say(message, answer)
 
     async def write_big(self, message: discord.Message, text: str) -> None:
         """Handle "?figlet hello"."""
