@@ -161,6 +161,21 @@ def person_and_level(action: str):
     return callback
 
 
+def memory(action: str):
+    @app_commands.describe(
+        number="Which one, from /memories", everything="Or all of them",
+        person="Someone else, if you're the manager",
+    )
+    async def callback(
+        interaction: discord.Interaction, number: Optional[app_commands.Range[int, 1, 1000]] = None,
+        everything: Optional[Literal["everything"]] = None,
+        person: Optional[discord.Member] = None,
+    ) -> None:
+        await run(interaction, action, everything or str(number or ""), person)
+
+    return callback
+
+
 def page(action: str):
     @app_commands.describe(page="Leave it out for the top 20")
     async def callback(
@@ -404,7 +419,7 @@ KINDS = SimpleNamespace(
     fighters=fighters, help_topic=help_topic, risk_move=risk_move,
     monopoly_move=monopoly_move, battleship_move=battleship_move, maybe_person=maybe_person,
     person_and_amount=person_and_amount, person_and_level=person_and_level, page=page,
-    host=host, subject_and_message=subject_and_message,
+    host=host, subject_and_message=subject_and_message, memory=memory,
 )
 
 
