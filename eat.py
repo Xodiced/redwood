@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """The words for ?eat. It works like ?bonk: Claude writes the announcement,
 and the lists here cover for Claude when it can't be reached.
 """

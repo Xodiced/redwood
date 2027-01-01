@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """?textreact: covers a message in emoji reactions about a subject.
 
 Claude picks the emojis, so any subject works. The lists here cover for Claude

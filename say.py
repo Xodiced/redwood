@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """?say: repeats someone's words as if Redwood had said them himself.
 
 The words go up as a normal message, not a reply, and the "?say" message is

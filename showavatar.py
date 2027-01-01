@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """?showavatar: someone's profile picture, as large as Discord has it.
 
 Discord loads the picture itself, so nothing is downloaded here.

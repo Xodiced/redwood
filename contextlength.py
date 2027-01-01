@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """?context: how much of this channel's conversation Claude is sent.
 
 Redwood keeps the last few exchanges with him in each channel, and sends them

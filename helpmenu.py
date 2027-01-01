@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """The ?help menu: an overview, with a button for each category.
 
 Every entry in bot.COMMANDS ends with one of the categories below, so a new

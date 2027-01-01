@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Draws the map for ?locationshow from OpenStreetMap tiles.
 
 This reads and writes PNG files with only Python's standard library, because

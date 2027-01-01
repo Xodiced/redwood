@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """The court of Redwood, for ?judge.
 
 It reads someone's recent messages in the channel where it's used, so it never

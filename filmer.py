@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Videos for ?videogen, made by FLUX 3.1 Video (Black Forest Labs)."""
 
 import asyncio
