@@ -2,10 +2,13 @@
 
 Set STARBOARD_CHANNEL_ID in redwood.env to switch it on. A star from whoever
 wrote the message doesn't count, and neither do stars from bots.
+STARBOARD_STARS is how many stars it takes, 4 if it isn't set.
 """
 
 import json
 import logging
+import os
+import sys
 from pathlib import Path
 
 import aiohttp
@@ -14,7 +17,7 @@ import discord
 log = logging.getLogger("redwood")
 
 STAR = "⭐"
-STARS_NEEDED = 4
+DEFAULT_STARS = 4
 MAX_LENGTH = 2000  # Discord's limit for one message
 
 
@@ -23,6 +26,7 @@ class Starboard:
         self.bot = bot
         self.channel_id = channel_id
         self.file = file  # remembers what was reposted, so nothing goes up twice
+        self.needed = stars_needed()
         self.posted = self._load()
         self.busy: set[int] = set()  # messages being checked right now
         self.again: set[int] = set()  # those that got another star meanwhile
@@ -54,7 +58,7 @@ class Starboard:
     async def _check(self, payload: discord.RawReactionActionEvent) -> None:
         source = await self._channel(payload.channel_id)
         message = await source.fetch_message(payload.message_id)
-        if message.is_system() or await count_stars(message) < STARS_NEEDED:
+        if message.is_system() or await count_stars(message, self.needed) < self.needed:
             return
         board = await self._channel(self.channel_id)
         if board.guild.id != payload.guild_id:
@@ -113,10 +117,19 @@ class Starboard:
             log.error("Starboard: could not save %s: %s", self.file, error)
 
 
-async def count_stars(message: discord.Message) -> int:
-    """How many people starred a message, not counting its author or bots."""
+def stars_needed() -> int:
+    """How many stars it takes, from STARBOARD_STARS in redwood.env."""
+    value = os.environ.get("STARBOARD_STARS", "").strip() or str(DEFAULT_STARS)
+    if not value.isdecimal() or int(value) < 1:
+        sys.exit("STARBOARD_STARS must be a whole number, 1 or more")
+    return int(value)
+
+
+async def count_stars(message: discord.Message, needed: int) -> int:
+    """How many people starred a message, not counting its author or bots. Gives
+    0 without asking Discord who they are if there can't be enough."""
     reaction = next((r for r in message.reactions if str(r.emoji) == STAR), None)
-    if reaction is None or reaction.count < STARS_NEEDED:
+    if reaction is None or reaction.count < needed:
         return 0
     people = set()
     # Discord lists normal and super reactions separately.
