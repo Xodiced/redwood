@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-2-Clause
 """Which Claude model each feature uses.
 
 To change one, edit its line below and restart. Every call uses this file.

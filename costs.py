@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-2-Clause
 """?costs: what the paid services have cost, from the day this was installed.
 
 Every paid call reports here:

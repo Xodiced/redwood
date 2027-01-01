@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-2-Clause
 """?stats: how many messages a channel has, and who sent the most.
 
 Discord doesn't tell bots who sent how many, so this reads the channel's whole

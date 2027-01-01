@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-2-Clause
 """Cards for ?cah. These are original, written in the style of the party game.
 
 Add more here, or put them in a file called cah_custom.txt next to this one,

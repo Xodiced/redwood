@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-2-Clause
 """?fortune: a fortune cookie, from FreeBSD's own fortune program.
 
 FreeBSD comes with the program but only a file of FreeBSD tips. For the classic

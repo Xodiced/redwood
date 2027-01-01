@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-2-Clause
 """The empty boards for ?battleship. battleship.py draws the ships and shots.
 
 Don't edit the data by hand.

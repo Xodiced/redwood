@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-2-Clause
 """?cleanup: deletes someone's last 50 messages in the channel it's used in.
 
 Whoever uses it needs the Manage Messages permission there, and so does Redwood.

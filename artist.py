@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-2-Clause
 """Pictures for ?draw, made by FLUX 3.1 Image (Black Forest Labs)."""
 
 import asyncio

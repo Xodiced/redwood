@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-2-Clause
 """Weather for ?weather, from Open-Meteo.
 
 It needs no API key. It's free for non-commercial use, up to 10,000 requests a

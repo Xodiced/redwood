@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-2-Clause
 """UNO for ?uno. Game holds the rules; Table and the views run it in Discord.
 
 Hands are shown in ephemeral messages, which only the player can see. Games

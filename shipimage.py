@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-2-Clause
 """Draws the card for ?ship: two avatars and a heart that fills up.
 
 Like the map, this uses only Python's standard library.

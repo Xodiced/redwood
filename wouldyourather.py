@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-2-Clause
 """Votes for ?wouldyourather.
 
 Claude writes the questions a few at a time, so most cost nothing extra and

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-2-Clause
 """The world for ?risk: its territories, and a picture of the board.
 
 Outlines are from Natural Earth (public domain), stretched so Europe is readable.

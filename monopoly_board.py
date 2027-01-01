@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-2-Clause
 """The board for ?monopoly: its squares, and a picture of it.
 
 The places and artwork are Redwood's own. monopoly.py draws the players, owners

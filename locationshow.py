@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-2-Clause
 """Maps and photos for ?locationshow.
 
 The map and place search come from OpenStreetMap, and the photo from Wikimedia

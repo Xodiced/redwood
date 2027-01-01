@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-2-Clause
 """Videos for ?videogen, made by FLUX 3.1 Video (Black Forest Labs)."""
 
 import asyncio

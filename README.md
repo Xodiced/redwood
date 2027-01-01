@@ -50,8 +50,8 @@ puts it in `?help`.
 
 ## License
 
-Redwood's code is under the [MIT License](LICENSE). Start each new file with
-`# SPDX-License-Identifier: MIT`.
+Redwood's code is under the [BSD 2-Clause License](LICENSE). Start each new
+file with `# SPDX-License-Identifier: BSD-2-Clause`.
 
 The license doesn't cover what Redwood fetches while running, which keeps its
 own terms and credits: quiz questions from Open Trivia DB (CC BY-SA 4.0), maps

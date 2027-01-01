@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-2-Clause
 """A Jeopardy-style quiz for ?jeopardy, using questions from trivia.py.
 
 Show runs one channel's game from a single task, run(), which shows something,

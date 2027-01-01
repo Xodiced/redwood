@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-2-Clause
 """What Redwood remembers about people, and ?memories and ?forget.
 
 He only learns from messages aimed at him: mentions and replies. A minute after
