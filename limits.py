@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-2-Clause
 """Who the limits apply to: everyone except the manager.
 
 The manager is MANAGER_ID in redwood.env. They skip every cooldown and daily

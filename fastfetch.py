@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-2-Clause
 """?fastfetch: the server's specs, from fastfetch itself or worked out here.
 
 Uses the real fastfetch if it's installed (pkg install fastfetch). If it isn't,

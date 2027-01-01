@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-2-Clause
 """Property trading for ?monopoly, played with buttons or by typing. The board
 is in monopoly_board.py.
 

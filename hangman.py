@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-2-Clause
 """Hangman for ?hangman, except wrong guesses chop down Redwood.
 
 Everyone in the channel plays together by typing letters. Games live in

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-2-Clause
 """?showavatar: someone's profile picture, as large as Discord has it.
 
 Discord loads the picture itself, so nothing is downloaded here.

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-2-Clause
 """?alive: ping a website or address, and show what ping said.
 
 People can type anything, so the address is looked up and checked here first,

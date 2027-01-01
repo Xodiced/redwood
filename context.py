@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-2-Clause
 """Explains messages to Claude, which only gets text.
 
 Many of Redwood's answers are embeds or pictures with no ordinary text, such as

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-2-Clause
 """Hidden fleets for ?battleship. The empty boards are in battleship_board.py.
 
 Game holds the rules and knows nothing about Discord. Battleship runs one game

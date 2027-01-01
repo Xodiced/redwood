@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-2-Clause
 """Slash versions of the "?" commands.
 
 build() makes one for every entry in bot.COMMANDS. Each runs the same code as

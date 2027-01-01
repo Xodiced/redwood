@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-2-Clause
 """The dice and the storytelling for ?pvp.
 
 Everyone has identical stats, so every fight between equal teams is a fair coin

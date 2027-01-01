@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-2-Clause
 """The word of the day for ?wotd.
 
 The words and definitions are the list below. Claude adds the pronunciation,

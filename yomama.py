@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-2-Clause
 """The words for ?yomama. It works like ?kill: Claude writes the joke, around
 a topic if there is one. The list here covers for Claude when it can't be
 reached, or once the day's limit is used up.

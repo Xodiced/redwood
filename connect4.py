@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-2-Clause
 """Connect 4 for ?connect4. Board holds the rules; Match runs it in Discord.
 
 tictactoe.py builds on Match, so changes to turns or timeouts affect both.

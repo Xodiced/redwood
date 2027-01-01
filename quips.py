@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-2-Clause
 """What Redwood says. Edit freely, then restart.
 
 ROASTS cover for Claude on ?roast. They don't know what the person said, so a

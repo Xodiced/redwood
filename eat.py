@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-2-Clause
 """The words for ?eat. It works like ?bonk: Claude writes the announcement,
 and the lists here cover for Claude when it can't be reached.
 """

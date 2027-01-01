@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-2-Clause
 """Moderation: ?mute, ?kick, ?ban, warnings, slow mode and locking channels.
 
 Each command needs the Discord permission for doing the same thing by hand, and

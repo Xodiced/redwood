@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-2-Clause
 """?figlet: turn text into big letters, with figlet itself or ones drawn here.
 
 Uses the real figlet if it's installed (pkg install figlet). If it isn't, or it

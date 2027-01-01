@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-2-Clause
 """The matchmaking for ?ship. The picture comes from shipimage.py."""
 
 import hashlib

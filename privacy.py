@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-2-Clause
 """Keeps the instructions Redwood gives Claude out of the chat.
 
 RULE asks Claude to keep them private. Since people can sometimes talk Claude

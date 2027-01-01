@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-2-Clause
 """World conquest for ?risk, played with buttons or by typing. The map is in risk_board.py.
 
 Game holds the rules and knows nothing about Discord. Risk runs one game per

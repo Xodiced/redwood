@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-2-Clause
 """Levels: people earn XP by chatting, and the manager can change it.
 
 Starts from the defaults of two popular bots. Dyno gives 20 to 30 XP a message,

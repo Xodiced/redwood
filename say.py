@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-2-Clause
 """?say: repeats someone's words as if Redwood had said them himself.
 
 The words go up as a normal message, not a reply, and the "?say" message is

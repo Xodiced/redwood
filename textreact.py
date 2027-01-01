@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-2-Clause
 """?textreact: covers a message in emoji reactions about a subject.
 
 Claude picks the emojis, so any subject works. The lists here cover for Claude
