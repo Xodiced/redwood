@@ -37,6 +37,7 @@ import judge
 import levels
 import limits
 import memories
+import moderation
 import monopoly
 import nslookup
 import pvp
@@ -149,6 +150,17 @@ COMMANDS = {
     "costs": ("?costs", "What the paid services I use have cost so far. Manager only", KINDS.nothing, "settings"),
     "context": ("?context", "How much of this channel's conversation with me I remember", KINDS.nothing, "settings"),
     "cleanup": ("?cleanup @someone", "Delete someone's last 50 messages in this channel. Needs the Manage Messages permission", KINDS.person, "moderation"),
+    "warn": ("?warn @someone [why]", "Give someone a warning, which I write down", KINDS.person_and_reason, "moderation"),
+    "warnings": ("?warnings [@someone]", "See your warnings, or someone else's if you're a moderator", KINDS.maybe_person, "moderation"),
+    "unwarn": ("?unwarn @someone number or everything", "Take back a warning, like `?unwarn @someone 2`", KINDS.warning, "moderation"),
+    "mute": ("?mute @someone [how long] [why]", "Stop someone from talking for a while, like `?mute @someone 10m spamming`. An hour if you don't say, 28 days at most", KINDS.person_time_and_reason, "moderation"),
+    "unmute": ("?unmute @someone", "Let them talk again", KINDS.person, "moderation"),
+    "kick": ("?kick @someone [why]", "Remove someone. They can come back with an invite", KINDS.person_and_reason, "moderation"),
+    "ban": ("?ban @someone [why]", "Remove someone for good. Their user ID works too, even if they've left", KINDS.anyone_and_reason, "moderation"),
+    "unban": ("?unban username or ID", "Let a banned person come back", KINDS.banned_person, "moderation"),
+    "slowmode": ("?slowmode [time or off]", "Limit how often people can post in this channel, like `?slowmode 30s`", KINDS.slow_time, "moderation"),
+    "lock": ("?lock", "Stop everyone from posting in this channel", KINDS.nothing, "moderation"),
+    "unlock": ("?unlock", "Put a channel back how it was before it was locked", KINDS.nothing, "moderation"),
 }
 
 COIN_RIGHT = [
@@ -225,6 +237,7 @@ class Redwood(commands.Bot):
         self.levels = levels.Levels(self, DATA_DIR / "levels.json")
         self.stats = stats.Stats(DATA_DIR / "stats.json")
         self.memories = memories.Memories(self, DATA_DIR / "memories.json")
+        self.moderation = moderation.Moderation(self, DATA_DIR)
         self.battleship = battleship.Battleship(self, DATA_DIR / "battleship.json")
         self.risk = risk.Risk(self, DATA_DIR / "risk.json")
         self.monopoly = monopoly.Monopoly(self, DATA_DIR / "monopoly.json")
@@ -410,6 +423,8 @@ class Redwood(commands.Bot):
             await self.show_context(message)
         elif action == "cleanup":
             await self.clean_up(message, rest)
+        elif action in moderation.COMMANDS:
+            await self.moderate(message, action, rest)
         elif action == "judge":
             await self.judge(message, rest)
         elif action == "pvp":
@@ -1208,6 +1223,33 @@ class Redwood(commands.Bot):
             self.cleaning.discard(channel.id)
         await self.say(message, result or "Discord isn't cooperating. Try again later.")
 
+    def moderating(self, action: str, message: "discord.Message | slash.Request") -> bool:
+        """Whether this is a moderator using a moderation command. The reply limit
+        would get in the way when several people need to go at once."""
+        return action in moderation.COMMANDS and moderation.allowed(
+            action, message.channel, message.author
+        )
+
+    async def moderate(
+        self, message: "discord.Message | slash.Request", action: str, rest: str
+    ) -> None:
+        """Handle ?mute, ?kick, ?ban and the others in moderation.py."""
+        if not message.channel.permissions_for(message.guild.me).send_messages:
+            return
+        if (
+            not self.moderating(action, message)
+            and self.quip_limit.get_bucket(message).update_rate_limit()
+        ):
+            return
+        text, ping = await self.moderation.command(
+            message, action, rest, isinstance(message, slash.Request)
+        )
+        if ping is None:
+            await self.say(message, text)
+        else:
+            only = discord.AllowedMentions(everyone=False, roles=False, users=[ping])
+            await self.say(message, text, allowed_mentions=only)
+
     async def judge(self, message: discord.Message, rest: str) -> None:
         """Handle "?judge @someone"."""
         channel = message.channel
@@ -1441,12 +1483,12 @@ class Redwood(commands.Bot):
     async def say(
         self, message: discord.Message, text: str | None, **extras
     ) -> None:
-        """Reply to `message` without pinging anyone."""
+        """Reply to `message`, without pinging anyone unless told to."""
+        extras.setdefault("allowed_mentions", discord.AllowedMentions.none())
         try:
             await message.reply(
                 text,
                 mention_author=False,
-                allowed_mentions=discord.AllowedMentions.none(),
                 **extras,
             )
         except discord.HTTPException as error:

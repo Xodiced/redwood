@@ -13,9 +13,10 @@ from discord import app_commands
 
 from helpmenu import CATEGORIES as HELP_CATEGORIES
 from levels import MAX_AMOUNT, MAX_LEVEL
+from moderation import Refused, read_length
 from trivia import CATEGORIES
 
-PRIVATE = {"costs"}  # only the person who used the slash command sees the answer
+PRIVATE = {"costs", "warnings"}  # only the person who used the slash command sees the answer
 
 Topic = app_commands.Range[str, 1, 200]
 Prompt = app_commands.Range[str, 1, 1000]
@@ -65,7 +66,7 @@ async def run(
         problem = "That only works in a server channel."
     elif not request.channel.permissions_for(request.guild.me).send_messages:
         problem = "I'm not allowed to talk in this channel."
-    elif bot.quip_limit.get_bucket(request).get_tokens() < 1:
+    elif not bot.moderating(action, request) and bot.quip_limit.get_bucket(request).get_tokens() < 1:
         # The "?" version stays silent here, but a slash command must answer.
         problem = "Slow down! Try again in a few seconds."
     if problem:
@@ -172,6 +173,85 @@ def memory(action: str):
         person: Optional[discord.Member] = None,
     ) -> None:
         await run(interaction, action, everything or str(number or ""), person)
+
+    return callback
+
+
+Reason = app_commands.Range[str, 1, 300]
+
+
+def person_and_reason(action: str):
+    @app_commands.describe(person="Who to pick", reason="Why, if you like")
+    async def callback(
+        interaction: discord.Interaction, person: discord.Member, reason: Optional[Reason] = None
+    ) -> None:
+        await run(interaction, action, reason or "", person)
+
+    return callback
+
+
+def anyone_and_reason(action: str):
+    """Like person_and_reason, but takes people who aren't in the server."""
+    @app_commands.describe(person="Who to pick, or the user ID of someone who left", reason="Why, if you like")
+    async def callback(
+        interaction: discord.Interaction, person: discord.User, reason: Optional[Reason] = None
+    ) -> None:
+        await run(interaction, action, reason or "", person)
+
+    return callback
+
+
+def person_time_and_reason(action: str):
+    @app_commands.describe(
+        person="Who to pick", time="Like 10m, 2h or 1d. Leave it out for an hour", reason="Why, if you like"
+    )
+    async def callback(
+        interaction: discord.Interaction, person: discord.Member,
+        time: Optional[app_commands.Range[str, 1, 40]] = None, reason: Optional[Reason] = None,
+    ) -> None:
+        # The "?" version takes other words as the reason, but here it's a typo.
+        try:
+            if time and (read_length(time.strip())[0] is None or read_length(time.strip())[1]):
+                raise Refused("I can't read that time. Try `10m`, `2h` or `1d`.")
+        except Refused as error:
+            await interaction.response.send_message(str(error), ephemeral=True)
+            return
+        # Always send a time and a comma, so one in the reason can't be taken for it.
+        await run(interaction, action, f"{time or '1h'}, {reason or ''}".strip(" ,"), person)
+
+    return callback
+
+
+def warning(action: str):
+    @app_commands.describe(
+        person="Who to pick", number="Which one, from /warnings", everything="Or all of them"
+    )
+    async def callback(
+        interaction: discord.Interaction, person: discord.User,
+        number: Optional[app_commands.Range[int, 1, 10000]] = None,
+        everything: Optional[Literal["everything"]] = None,
+    ) -> None:
+        await run(interaction, action, everything or str(number or ""), person)
+
+    return callback
+
+
+def banned_person(action: str):
+    @app_commands.describe(person="Their username or user ID")
+    async def callback(
+        interaction: discord.Interaction, person: app_commands.Range[str, 1, 100]
+    ) -> None:
+        await run(interaction, action, person)
+
+    return callback
+
+
+def slow_time(action: str):
+    @app_commands.describe(time="Like 30s, 5m or off. Leave it out to see what it is now")
+    async def callback(
+        interaction: discord.Interaction, time: Optional[app_commands.Range[str, 1, 40]] = None
+    ) -> None:
+        await run(interaction, action, time or "")
 
     return callback
 
@@ -420,6 +500,9 @@ KINDS = SimpleNamespace(
     monopoly_move=monopoly_move, battleship_move=battleship_move, maybe_person=maybe_person,
     person_and_amount=person_and_amount, person_and_level=person_and_level, page=page,
     host=host, subject_and_message=subject_and_message, memory=memory,
+    person_and_reason=person_and_reason, anyone_and_reason=anyone_and_reason,
+    person_time_and_reason=person_time_and_reason, warning=warning,
+    banned_person=banned_person, slow_time=slow_time,
 )
 
 
