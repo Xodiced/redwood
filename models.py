@@ -18,3 +18,4 @@ WORD_OF_THE_DAY = SONNET  # ?wotd, written once a day
 WOULD_YOU_RATHER = SONNET  # ?wouldyourather, usually written six at a time
 NEWS = HAIKU  # ?news, which only sorts and sums up search results
 TEXTREACT = HAIKU  # ?textreact
+MEMORIES = HAIKU  # picking out what to remember about people

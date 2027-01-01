@@ -35,6 +35,7 @@ import jeopardy
 import judge
 import levels
 import limits
+import memories
 import monopoly
 import nslookup
 import pvp
@@ -97,6 +98,8 @@ COMMANDS = {
     ),
     "ship": ("?ship @someone [@someone else]", "See how well two people match", KINDS.two_people, "people"),
     "judge": ("?judge @someone", "Put them on trial for their last 20 messages here", KINDS.person, "people"),
+    "memories": ("?memories [@someone]", "See what I remember about you, or someone else. I learn from what people say to me", KINDS.maybe_person, "people"),
+    "forget": ("?forget number or everything", "Make me forget one thing about you, or everything, like `?forget 2` or `?forget everything`. The numbers are in `?memories`", KINDS.memory, "people"),
     "draw": ("?draw something", "Paint a picture of whatever you describe", KINDS.text, "tools"),
     "videogen": ("?videogen something", "Make a short video with sound. `?draw` pictures come to life if you reply to them with this", KINDS.text, "tools"),
     "imagesearch": ("?imagesearch something", "Find a few pictures on the web", KINDS.text, "tools"),
@@ -216,6 +219,7 @@ class Redwood(commands.Bot):
         self.uno_tables: dict[int, Table] = {}  # channel ID -> game
         self.pinged: dict[int, float] = {}  # user ID -> when they can use ?alive again
         self.levels = levels.Levels(self, DATA_DIR / "levels.json")
+        self.memories = memories.Memories(self, DATA_DIR / "memories.json")
         self.battleship = battleship.Battleship(self, DATA_DIR / "battleship.json")
         self.risk = risk.Risk(self, DATA_DIR / "risk.json")
         self.monopoly = monopoly.Monopoly(self, DATA_DIR / "monopoly.json")
@@ -321,6 +325,7 @@ class Redwood(commands.Bot):
             return
         if self.quip_limit.get_bucket(message).update_rate_limit():
             return  # over the limit: stay quiet
+        self.memories.hear(message)
 
         reply = await self.ask_claude(message) if self.brain else None
         if reply is None:
@@ -366,6 +371,8 @@ class Redwood(commands.Bot):
             await self.show_news(message, clean)
         elif action in ("level", "leaderboard", *levels.MANAGER_COMMANDS):
             await self.show_levels(message, action, rest)
+        elif action in ("memories", "forget"):
+            await self.show_memories(message, action, rest)
         elif action == "flipacoin":
             await self.flip_a_coin(message, rest.lower())
         elif action == "wotd":
@@ -436,10 +443,13 @@ class Redwood(commands.Bot):
             text = f"{text} (sent {context.shorten(context.extras(message), 400)})".strip()
         about = await context.replying_to(self, message, limit=max(300, 1700 - len(text)))
         text = f"{about} {text or '(mentioned you without saying anything)'}".strip()
+        # Whoever is talking, and up to 3 people they mentioned
+        others = [p for p in message.mentions if p.id not in (self.user.id, message.author.id)]
+        known = self.memories.notes([message.author, *others[:3]])
         return await self.while_typing(
             message,
             lambda: self.brain.reply(
-                message.channel.id, message.author.display_name, text
+                message.channel.id, message.author.display_name, text, known
             ),
         )
 
@@ -476,6 +486,8 @@ class Redwood(commands.Bot):
         detail = " ".join(detail.split())
         reply = None
         if self.brain:
+            # A few at a time, so the jokes vary
+            brain_module.notes.set(self.memories.notes([target], most=3))
             ask = {
                 "kill": self.brain.kill,
                 "hug": self.brain.hug,
@@ -510,6 +522,23 @@ class Redwood(commands.Bot):
             else:
                 reply = quips.roast(name)
         await self.say(message, reply)
+
+    async def show_memories(self, message: discord.Message, action: str, rest: str) -> None:
+        """Handle "?memories", "?memories @someone", "?forget 2" and "?forget everything"."""
+        if not message.channel.permissions_for(message.guild.me).send_messages:
+            return
+        if self.quip_limit.get_bucket(message).update_rate_limit():
+            return
+        if action == "forget":
+            # Only a typed name counts, so replying to someone doesn't pick them.
+            target = find_target(message, rest) if "<@" in rest else message.author
+            if target is None:
+                text = "I can't find that person."
+            else:
+                text = self.memories.forget(message.author.id, target, rest)
+        else:
+            text = self.memories.show(find_target(message, rest) or message.author)
+        await self.say(message, text)
 
     async def show_levels(self, message: discord.Message, action: str, rest: str) -> None:
         """Handle ?level, ?leaderboard, ?addxp, ?removexp and ?setlevel."""
@@ -1529,6 +1558,7 @@ def main() -> None:
 
     yomama.daily_limit = daily_limit("YOMAMA_DAILY_LIMIT", 100)
     textreact.daily_limit = daily_limit("TEXTREACT_DAILY_LIMIT", 100)
+    memories.daily_limit = daily_limit("MEMORY_DAILY_LIMIT", 50)
 
     news = None
     if api_key:
