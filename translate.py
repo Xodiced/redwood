@@ -7,7 +7,8 @@ import models
 
 log = logging.getLogger("redwood.translate")
 
-MAX_TEXT = 800  # characters; brain.py trims longer answers
+MAX_TEXT = 800  # characters
+MAX_ANSWER = 6000  # room for the whole JSON, since half of one can't be read
 USAGE = (
     "Try `?translate Spanish: where is the library?`\n"
     "Or reply to a message with `?translate` for English, or `?translate French`."
@@ -49,7 +50,7 @@ async def translate(brain, request: str, original: str | None = None) -> str:
     else:
         content = f"Request:\n{request}"
     answer = await brain._complete(
-        PROMPT, [{"role": "user", "content": content}], models.TRANSLATE
+        PROMPT, [{"role": "user", "content": content}], models.TRANSLATE, longest=MAX_ANSWER
     )
     if answer is None and brain.used_up():
         return "That's all the translating I can do today. Try again tomorrow."

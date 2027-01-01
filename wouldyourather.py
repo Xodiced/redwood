@@ -91,6 +91,7 @@ class Questions:
     def __init__(self):
         self.waiting: list[tuple[str, str]] = []
         self.recent: deque[tuple[str, str]] = deque(maxlen=40)
+        self.topics: deque[tuple[str, tuple[str, str]]] = deque(maxlen=40)  # (topic, pair)
         self._lock = asyncio.Lock()
 
     async def next(self, brain, topic: str = "") -> tuple[str, str]:
@@ -98,6 +99,7 @@ class Questions:
         async with self._lock:
             if topic:
                 pair = await self._about(brain, topic)
+                self.topics.append((plain(topic), pair))
             else:
                 if not self.waiting and brain is not None:
                     self.waiting = await self._write(brain, BATCH) or []
@@ -124,10 +126,13 @@ class Questions:
     async def _write(self, brain, count: int, topic: str = "") -> list[tuple[str, str]] | None:
         """Have Claude write questions. Returns None if it failed."""
         request = f"Write {count}."
+        recent = list(self.recent)
         if topic:
             request += f"\nTopic: {topic[:100]}"
-        if self.recent:
-            used = "\n".join(f"- {a} / {b}" for a, b in self.recent)
+            # Questions about other things can't be repeats, so don't pay to send them.
+            recent = [pair for subject, pair in self.topics if subject == plain(topic)]
+        if recent:
+            used = "\n".join(f"- {a} / {b}" for a, b in recent)
             request += f"\nAlready used:\n{used}"
         answer = await brain._complete(
             PROMPT, [{"role": "user", "content": request}], models.WOULD_YOU_RATHER
@@ -148,6 +153,11 @@ class Questions:
                 if a and b:
                     pairs.append((a, b))
         return pairs
+
+
+def plain(topic: str) -> str:
+    """A topic without capitals or a plural, so "Cats" is the same as "cat"."""
+    return " ".join(topic.casefold().split()).rstrip("s")
 
 
 class Vote(discord.ui.View):

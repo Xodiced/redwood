@@ -9,6 +9,7 @@ import asyncio
 import json
 import logging
 import random
+import time
 from datetime import date
 from pathlib import Path
 
@@ -16,6 +17,8 @@ import models
 from brain import AMERICAN
 
 log = logging.getLogger("redwood.wotd")
+
+RETRY_SECONDS = 10 * 60  # after Claude fails, before asking for the same word again
 
 # Add your own as: word | part of speech | definition
 WORDS = """
@@ -276,6 +279,7 @@ class WordOfTheDay:
         self.day = ""
         self.word = ""
         self.details: dict | None = None  # None until Claude has written them
+        self.failed = None  # when Claude last failed to write them
         self.used: list[str] = []
         self._lock = asyncio.Lock()
         self._load()
@@ -288,10 +292,13 @@ class WordOfTheDay:
                 self._pick()
                 self.day = today
                 self._save()
-            if self.details is None and brain is not None:
+            waiting = self.failed is not None and time.monotonic() - self.failed < RETRY_SECONDS
+            if self.details is None and brain is not None and not waiting:
                 self.details = await self._ask(brain)
                 if self.details is not None:
                     self._save()
+                elif not brain.used_up():
+                    self.failed = time.monotonic()
             return self._format()
 
     def _pick(self) -> None:
@@ -301,7 +308,7 @@ class WordOfTheDay:
             fresh = list(self.words)
         self.word = random.choice(fresh)
         self.used.append(self.word)
-        self.details = None
+        self.details = self.failed = None
 
     async def _ask(self, brain) -> dict | None:
         kind, definition = self.words[self.word]

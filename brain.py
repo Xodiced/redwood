@@ -9,7 +9,6 @@ import json
 import logging
 import random
 import time
-from collections import deque
 from contextvars import ContextVar
 from datetime import date
 from pathlib import Path
@@ -24,7 +23,9 @@ import privacy
 log = logging.getLogger("redwood.brain")
 
 API_URL = "https://api.anthropic.com/v1/messages"
-MEMORY_TURNS = 6  # exchanges remembered per channel
+MEMORY_TURNS = 6  # exchanges remembered per channel, at least
+MOST_TURNS = 10  # and at most. Past this, it's cut back to MEMORY_TURNS
+CACHE_SECONDS = 5 * 60  # how long Claude keeps what it was sent, after each use
 MEMORY_SECONDS = 30 * 60  # a channel is forgotten after this long without a reply
 MAX_INPUT = 2000  # characters of one message sent to Claude
 MAX_REPLY = 1900  # Discord refuses messages over 2000 characters
@@ -204,6 +205,11 @@ notes: ContextVar[str] = ContextVar("notes", default="")
 REFUSAL = "I'm going to leave that one alone."
 
 
+def keep(text: str) -> dict:
+    """Text for Claude to keep, along with everything before it, for a while."""
+    return {"type": "text", "text": text, "cache_control": {"type": "ephemeral"}}
+
+
 class Brain:
     def __init__(self, api_key: str, limit: int, file: Path):
         self.api_key = api_key
@@ -214,7 +220,7 @@ class Brain:
         self._load()
         self.session: aiohttp.ClientSession | None = None
         # channel ID -> (time of last reply, recent messages)
-        self.memory: dict[int, tuple[float, deque]] = {}
+        self.memory: dict[int, tuple[float, list[dict]]] = {}
 
     async def close(self) -> None:
         if self.session is not None:
@@ -234,22 +240,32 @@ class Brain:
 
         # The instructions are the same every time and longer than most chats, so
         # Claude keeps them for 5 minutes after each use. Sending them again in
-        # that time costs a twentieth as much. The first time costs 1.25x.
+        # that time costs a twentieth as much. The first time costs 1.25x. The same
+        # goes for the conversation so far, if there is any.
         text = f"{PERSONA}\n\n{privacy.RULE} {privacy.CHAT_RULE}"
-        system = [{"type": "text", "text": text, "cache_control": {"type": "ephemeral"}}]
+        system = [keep(text)]
+        said = list(history)
+        if said:
+            said[-1] = {**said[-1], "content": [keep(said[-1]["content"])]}
         answer = await self._complete(
-            system, [*history, asking], models.CHAT, PRIVATE_PERSONA
+            system, [*said, asking], models.CHAT, PRIVATE_PERSONA
         )
         if answer not in (None, REFUSAL, privacy.BLOCKED):
             history.extend([question, {"role": "assistant", "content": answer}])
             self.memory[channel_id] = (time.monotonic(), history)
         return answer
 
-    def _recall(self, channel_id: int) -> deque:
+    def _recall(self, channel_id: int) -> list[dict]:
         """The recent messages in a channel, oldest first."""
         last_used, history = self.memory.get(channel_id, (0.0, None))
-        if history is None or time.monotonic() - last_used > MEMORY_SECONDS:
-            history = deque(maxlen=MEMORY_TURNS * 2)
+        idle = time.monotonic() - last_used
+        if history is None or idle > MEMORY_SECONDS:
+            return []
+        # Claude only reuses a conversation that still starts the same way, so
+        # dropping the oldest message every time would mean paying in full every
+        # time. Drop several at once instead, or when it's been too long anyway.
+        if len(history) > MOST_TURNS * 2 or idle > CACHE_SECONDS:
+            del history[:-MEMORY_TURNS * 2]
         return history
 
     def remembers(self, channel_id: int, text: str) -> str | None:
@@ -299,10 +315,12 @@ class Brain:
         messages: list[dict],
         model: str,
         private: str | None = None,
+        longest: int = MAX_REPLY,
     ) -> str | None:
         """Return Claude's text, REFUSAL if it declined, privacy.BLOCKED if it gave
         its instructions away, or None on failure. `model` is one of the choices
-        in models.py. `private` is what to check for, if not all of `system`."""
+        in models.py. `private` is what to check for, if not all of `system`.
+        Answers over `longest` characters are cut off."""
         if isinstance(system, str):
             system = f"{system}\n\n{privacy.RULE}"
         if self.used_up():
@@ -333,8 +351,8 @@ class Brain:
         if privacy.leaks(answer, private or system):
             log.warning("Blocked an answer that gave away its instructions")
             return privacy.BLOCKED
-        if len(answer) > MAX_REPLY:
-            answer = answer[:MAX_REPLY].rstrip() + "…"
+        if len(answer) > longest:
+            answer = answer[:longest].rstrip() + "…"
         return answer
 
     async def _ask(
@@ -352,8 +370,9 @@ class Brain:
             },
             json={
                 "model": model,
-                # Includes any thinking Claude does before it answers.
-                "max_tokens": 1500,
+                # Includes any thinking Claude does before it answers. Only what it
+                # really writes is charged for, and an answer cut off here is wasted.
+                "max_tokens": 2500,
                 "output_config": {"effort": "low"},
                 "system": system,
                 "messages": messages,
