@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """The starboard: reposts a message once enough people react to it with ⭐.
 
 Set STARBOARD_CHANNEL_ID in redwood.env to switch it on. A star from whoever

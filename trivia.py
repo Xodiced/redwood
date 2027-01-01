@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Quiz questions for ?trivia and ?jeopardy, from Open Trivia DB (opentdb.com).
 
 It's free with no key, but allows one request every 5 seconds. So questions

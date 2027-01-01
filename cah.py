@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """A fill-in-the-blank party game for ?cah. The cards are in cah_cards.py.
 
 Party runs one channel's game from a single task, run(). Hands are shown in

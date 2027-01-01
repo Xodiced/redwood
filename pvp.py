@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """The dice and the storytelling for ?pvp.
 
 Everyone has identical stats, so every fight between equal teams is a fair coin

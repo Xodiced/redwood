@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """The words for ?tickle. It works like ?hug: Claude writes the announcement,
 and the lists here cover for Claude when it can't be reached.
 """

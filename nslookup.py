@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """?nslookup: a domain's IP addresses, or the domain an IP address belongs to.
 
 Asks the server's own DNS settings, so it needs no key and no extra program.

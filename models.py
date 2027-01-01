@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Which Claude model each feature uses.
 
 To change one, edit its line below and restart. Every call uses this file.

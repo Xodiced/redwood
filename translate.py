@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Translations for ?translate, written by Claude."""
 
 import json

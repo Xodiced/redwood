@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Property trading for ?monopoly, played with buttons or by typing. The board
 is in monopoly_board.py.
 

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Tic-tac-toe for ?tictactoe. The turns, timeouts and buttons' rules come
 from connect4.Match; this file adds the 3x3 board, which is made of buttons.
 """

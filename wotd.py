@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """The word of the day for ?wotd.
 
 The words and definitions are the list below. Claude adds the pronunciation,

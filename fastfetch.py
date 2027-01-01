@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """?fastfetch: the server's specs, from fastfetch itself or worked out here.
 
 Uses the real fastfetch if it's installed (pkg install fastfetch). If it isn't,

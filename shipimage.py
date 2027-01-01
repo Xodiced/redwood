@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Draws the card for ?ship: two avatars and a heart that fills up.
 
 Like the map, this uses only Python's standard library.

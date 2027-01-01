@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """The matchmaking for ?ship. The picture comes from shipimage.py."""
 
 import hashlib

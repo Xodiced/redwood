@@ -47,3 +47,13 @@ The log is `/var/log/redwood.log`, and saved data is in `/var/db/redwood`.
 Give it its own file where practical, then add it to `COMMANDS` in `bot.py`
 with its usage and category. That entry also creates the slash command and
 puts it in `?help`.
+
+## License
+
+Redwood's code is under the [MIT License](LICENSE). Start each new file with
+`# SPDX-License-Identifier: MIT`.
+
+The license doesn't cover what Redwood fetches while running, which keeps its
+own terms and credits: quiz questions from Open Trivia DB (CC BY-SA 4.0), maps
+from OpenStreetMap, photos from Wikimedia Commons and weather from Open-Meteo.
+The outlines on the `?risk` map come from Natural Earth, which is public domain.

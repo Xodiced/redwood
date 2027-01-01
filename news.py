@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Headlines for ?news, found with Claude's web search.
 
 Each search costs about a cent on top of Claude's usual price, so results are

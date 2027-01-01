@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Redwood's conversational replies, written by Claude.
 
 This calls the Claude API directly with aiohttp, which discord.py already

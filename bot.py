@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Codename Redwood: a Discord bot."""
 
 import asyncio

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Picture search for ?imagesearch, using the Brave Search API.
 
 Google's image search API is closed to new users and ends on 1 January 2027.
