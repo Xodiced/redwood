@@ -16,7 +16,9 @@ from levels import MAX_AMOUNT, MAX_LEVEL
 from moderation import Refused, read_length
 from trivia import CATEGORIES
 
-PRIVATE = {"costs", "warnings"}  # only the person who used the slash command sees the answer
+# Only the person who used the slash command sees the answer. For /say, that's
+# so nobody else sees who used it.
+PRIVATE = {"costs", "say", "warnings"}
 
 Topic = app_commands.Range[str, 1, 200]
 Prompt = app_commands.Range[str, 1, 1000]
@@ -274,6 +276,16 @@ def text(action: str):
     return callback
 
 
+def words(action: str):
+    @app_commands.describe(words="What I should say")
+    async def callback(
+        interaction: discord.Interaction, words: app_commands.Range[str, 1, 2000]
+    ) -> None:
+        await run(interaction, action, words)
+
+    return callback
+
+
 def subject_and_message(action: str):
     @app_commands.describe(
         subject="What the emojis should be about",
@@ -502,7 +514,7 @@ KINDS = SimpleNamespace(
     host=host, subject_and_message=subject_and_message, memory=memory,
     person_and_reason=person_and_reason, anyone_and_reason=anyone_and_reason,
     person_time_and_reason=person_time_and_reason, warning=warning,
-    banned_person=banned_person, slow_time=slow_time,
+    banned_person=banned_person, slow_time=slow_time, words=words,
 )
 
 

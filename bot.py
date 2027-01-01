@@ -43,6 +43,7 @@ import nslookup
 import pvp
 import quips
 import risk
+import say
 import ship
 import shipimage
 import showavatar
@@ -121,6 +122,7 @@ COMMANDS = {
     "fortune": ("?fortune", "Crack open a fortune cookie", KINDS.nothing, "tools"),
     "alive": ("?alive example.com", "Ping a website or IP address 5 times to see if it's up. Once every 5 minutes each", KINDS.host, "tools"),
     "nslookup": ("?nslookup example.com", "Get the IP address of a domain, or the domain of an IP address, like `?nslookup 1.1.1.1`", KINDS.host, "tools"),
+    "say": ("?say words", "Repeat your words as if I said them myself. Manager only", KINDS.words, "tools"),
     "showavatar": ("?showavatar @someone", "See someone's profile picture, much larger", KINDS.person, "tools"),
     "stats": ("?stats", "How many messages this channel has, and who sent the most", KINDS.nothing, "tools"),
     "level": ("?level [@someone]", "See your level, or someone else's", KINDS.maybe_person, "levels"),
@@ -383,6 +385,8 @@ class Redwood(commands.Bot):
             await self.write_big(message, clean)
         elif action == "fortune":
             await self.tell_fortune(message)
+        elif action == "say":
+            await self.repeat_words(message, rest)
         elif action == "showavatar":
             await self.show_avatar(message, rest)
         elif action == "stats":
@@ -871,6 +875,21 @@ class Redwood(commands.Bot):
         if self.quip_limit.get_bucket(message).update_rate_limit():
             return
         await self.say(message, await self.while_typing(message, fortune.report))
+
+    async def repeat_words(self, message: "discord.Message | slash.Request", words: str) -> None:
+        """Handle "?say hello"."""
+        channel = message.channel
+        if not channel.permissions_for(message.guild.me).send_messages:
+            return
+        if self.quip_limit.get_bucket(message).update_rate_limit():
+            return
+        problem = self.not_manager(message.author.id) or say.why_not(words)
+        if problem is None:
+            problem = await say.repeat(channel, message.author, words)
+        if problem:
+            await self.say(message, problem)
+        elif not isinstance(message, slash.Request):
+            await say.remove(message)
 
     async def show_avatar(self, message: discord.Message, rest: str) -> None:
         """Handle "?showavatar @someone"."""
