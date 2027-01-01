@@ -140,6 +140,11 @@ class Memories:
         if not re.sub(r"<@[!&]?\d+>", "", message.content).strip():
             return  # only a mention
         author = message.author
+        others = any(not p.bot and p.id != author.id for p in message.mentions)
+        if not others and not worth_reading(
+            re.sub(r"<@[!&]?\d+>", " ", message.content), message.reference is not None
+        ):
+            return  # don't pay Claude to find nothing
         batch = self.waiting.get(author.id)
         if batch is None:
             batch = {"since": time.monotonic(), "people": {author.id: author}, "messages": []}
@@ -176,7 +181,7 @@ class Memories:
         if self.day != today:
             self.day, self.used = today, 0
         if not limits.lifted():
-            if self.used >= daily_limit:
+            if self.used >= daily_limit or self.bot.brain.used_up():
                 return
             self.used += 1
         people = list(batch["people"].values())
@@ -328,6 +333,27 @@ class Memories:
             temporary.replace(self.file)
         except OSError as error:
             log.error("Could not save %s: %s", self.file, error)
+
+
+# In a question, these can mean there's a fact in it too.
+TELLING = re.compile(
+    r"\b(i|im|ive|id|ill|me|my|mine|myself|we|us|our|ours|know|knew|remember|forget|right)\b",
+    re.IGNORECASE,
+)
+
+
+def worth_reading(text: str, is_reply: bool) -> bool:
+    """Whether a message could have anything to remember in it. Only rules out the
+    obvious: one word, or a plain question such as "what's the tallest mountain?"."""
+    text = text.replace("’", "'").strip()
+    words = re.findall(r"\w+(?:'\w+)?", text)
+    if not words:
+        return False  # only emojis or symbols
+    if not text.isascii():
+        return True  # perhaps a language without spaces
+    if len(words) == 1:
+        return is_reply  # it may answer a question Redwood asked
+    return not re.fullmatch(r"[^.!?\n]+\?+", text) or bool(TELLING.search(text))
 
 
 def tidy_score(score: object) -> int:

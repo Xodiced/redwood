@@ -62,6 +62,10 @@ class NewsError(Exception):
     """The news couldn't be fetched. The text is safe to show in chat."""
 
 
+class NoNews(NewsError):
+    """The search worked, but there's nothing to show."""
+
+
 class News:
     def __init__(
         self, api_key: str, server_limit: int, person_limit: int, file: Path
@@ -71,7 +75,7 @@ class News:
         self.person_limit = person_limit
         self.file = file
         self.session: aiohttp.ClientSession | None = None
-        self.recent: dict[str, tuple[float, str]] = {}  # place -> (time, report)
+        self.recent: dict[str, tuple[float, str | NoNews]] = {}  # place -> (time, report)
         self._locks: dict[str, asyncio.Lock] = {}
         self.day = ""
         self.used: dict[str, int] = {}  # user ID -> searches today
@@ -93,7 +97,10 @@ class News:
                 k: v for k, v in self.recent.items() if now - v[0] < REUSE_SECONDS
             }
             if key in self.recent:
-                return self.recent[key][1]
+                report = self.recent[key][1]
+                if isinstance(report, NoNews):
+                    raise NoNews(str(report))
+                return report
             self._take_slot(user_id)
             try:
                 async with asyncio.timeout(100):
@@ -101,7 +108,11 @@ class News:
             except TimeoutError:
                 log.error("News search took too long")
                 raise NewsError("The newsroom took too long. Try again later.")
-            report = write_up(blocks)
+            try:
+                report = write_up(blocks)
+            except NoNews as error:  # asking again soon would cost the same for nothing
+                self.recent[key] = (time.monotonic(), error)
+                raise
             self.recent[key] = (time.monotonic(), report)
             return report
 
@@ -219,7 +230,7 @@ def write_up(blocks: list[dict]) -> str:
                   error, failed, answer)
         raise NewsError("The news came back as gibberish. Try again later.")
     if not place and not headlines:
-        raise NewsError("That's not a place I know. Try `?news Atlanta, Georgia` or `?news Japan`.")
+        raise NoNews("That's not a place I know. Try `?news Atlanta, Georgia` or `?news Japan`.")
 
     title = f"📰 **News: {clean(place, 100)}**"
     footer = f"-# Found by Claude <t:{int(time.time())}:R>. Check the source before you share it."
@@ -246,7 +257,9 @@ def write_up(blocks: list[dict]) -> str:
         if len(items) == HEADLINES:
             break
     if not items:
-        raise NewsError(f"I couldn't find any recent news for {clean(place, 100)}.")
+        # If a search failed, it may work next time.
+        problem = NewsError if failed else NoNews
+        raise problem(f"I couldn't find any recent news for {clean(place, 100)}.")
     return "\n\n".join([title, *items, footer])
 
 
