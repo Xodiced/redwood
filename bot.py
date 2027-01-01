@@ -44,6 +44,7 @@ import risk
 import ship
 import shipimage
 import showavatar
+import stats
 import textreact
 import tickle
 import tictactoe
@@ -119,6 +120,7 @@ COMMANDS = {
     "alive": ("?alive example.com", "Ping a website or IP address 5 times to see if it's up. Once every 5 minutes each", KINDS.host, "tools"),
     "nslookup": ("?nslookup example.com", "Get the IP address of a domain, or the domain of an IP address, like `?nslookup 1.1.1.1`", KINDS.host, "tools"),
     "showavatar": ("?showavatar @someone", "See someone's profile picture, much larger", KINDS.person, "tools"),
+    "stats": ("?stats", "How many messages this channel has, and who sent the most", KINDS.nothing, "tools"),
     "level": ("?level [@someone]", "See your level, or someone else's", KINDS.maybe_person, "levels"),
     "leaderboard": ("?leaderboard [page]", "Everyone's level, from highest to lowest", KINDS.page, "levels"),
     "addxp": ("?addxp @someone amount", "Give someone XP. Manager only", KINDS.person_and_amount, "levels"),
@@ -219,6 +221,7 @@ class Redwood(commands.Bot):
         self.uno_tables: dict[int, Table] = {}  # channel ID -> game
         self.pinged: dict[int, float] = {}  # user ID -> when they can use ?alive again
         self.levels = levels.Levels(self, DATA_DIR / "levels.json")
+        self.stats = stats.Stats(DATA_DIR / "stats.json")
         self.memories = memories.Memories(self, DATA_DIR / "memories.json")
         self.battleship = battleship.Battleship(self, DATA_DIR / "battleship.json")
         self.risk = risk.Risk(self, DATA_DIR / "risk.json")
@@ -367,6 +370,8 @@ class Redwood(commands.Bot):
             await self.tell_fortune(message)
         elif action == "showavatar":
             await self.show_avatar(message, rest)
+        elif action == "stats":
+            await self.show_stats(message)
         elif action == "news":
             await self.show_news(message, clean)
         elif action in ("level", "leaderboard", *levels.MANAGER_COMMANDS):
@@ -850,6 +855,16 @@ class Redwood(commands.Bot):
             await self.say(message, None, embed=showavatar.card(target, helpmenu.COLOR))
         else:
             await self.say(message, showavatar.link(target))
+
+    async def show_stats(self, message: "discord.Message | slash.Request") -> None:
+        """Handle "?stats"."""
+        if not message.channel.permissions_for(message.guild.me).send_messages:
+            return
+        if self.quip_limit.get_bucket(message).update_rate_limit():
+            return
+        # Don't count the command itself, or a slash command's "thinking" message.
+        start = message.interaction.id if isinstance(message, slash.Request) else message.id
+        await self.stats.command(self, message, start)
 
     async def check_alive(self, message: discord.Message, text: str) -> None:
         """Handle "?alive example.com"."""
