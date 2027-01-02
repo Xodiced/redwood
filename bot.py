@@ -41,6 +41,7 @@ import memories
 import moderation
 import monopoly
 import nslookup
+import prices
 import pvp
 import quips
 import risk
@@ -258,6 +259,8 @@ class Redwood(commands.Bot):
         ):
             self.add_view(view)
         self.monopoly.resume()
+        # Kept in a variable because Python may drop a task nobody holds
+        self.price_check = asyncio.create_task(prices.current.keep_fresh())
 
         # Register the slash commands on your own server only.
         self.tree.copy_global_to(guild=self.home_guild)
@@ -842,7 +845,12 @@ class Redwood(commands.Bot):
             return
         if self.quip_limit.get_bucket(message).update_rate_limit():
             return
-        await self.say(message, self.not_manager(message.author.id) or costs.tally.report())
+        if problem := self.not_manager(message.author.id):
+            await self.say(message, problem)
+            return
+        report = await self.while_typing(message, costs.tally.check)
+        if report:
+            await self.say(message, report)
 
     async def show_context(self, message: discord.Message) -> None:
         """Handle "?context"."""

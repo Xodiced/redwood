@@ -3,10 +3,11 @@
 
 Every paid call reports here:
 - Claude says how many tokens and web searches each answer used, which are
-  multiplied by the prices below.
+  multiplied by its prices at that moment. prices.py keeps those up to date.
 - FLUX says what each picture and video costs when it's ordered. Ones it
   refuses or fails to make are free, so those are taken off again.
-- Brave's image searches are free up to a monthly allowance.
+- Brave's image searches are free up to a monthly allowance. Brave has no way to
+  look up prices, so that one is written below.
 
 It's a close estimate, not a bill: an answer that got cut off by a timeout may
 still be charged for, and tax isn't included.
@@ -20,31 +21,14 @@ from contextvars import ContextVar
 from datetime import date
 from pathlib import Path
 
+import prices
+
 log = logging.getLogger("redwood.costs")
 
-# Claude's prices in dollars per million tokens (in, out), as of December 2026:
-# https://platform.claude.com/docs/en/about-claude/pricing
-# Add a line here if you put a new model in models.py.
-CLAUDE = {
-    "claude-haiku-5-5": (0.10, 0.50),
-    "claude-sonnet-5-6": (2, 10),
-    "claude-opus-5-6": (4, 20),
-    "claude-fable-5-2": (8, 40),
-}
-# Haiku costs more when over 100,000 tokens go in.
-LONG_PROMPT = 100_000
-CLAUDE_LONG = {"claude-haiku-5-5": (0.50, 2.50)}
-WEB_SEARCH = 0.01  # each one Claude does for ?news
-# Instructions Claude has kept from a moment ago cost this share of the usual
-# price going in, and storing them costs a bit more than usual.
-REUSED = {
-    "claude-haiku-5-5": 0.1, "claude-sonnet-5-6": 0.05,
-    "claude-opus-5-6": 0.05, "claude-fable-5-2": 0.025,
-}
-STORED = 1.25
 # Claude refusing before it says anything is free, except for these reasons.
 BILLED_REFUSALS = {"bio", "frontier_llm", "reasoning_extraction"}
 
+# As of January 2, 2027: https://api-dashboard.search.brave.com/documentation/pricing
 BRAVE = 0.005  # each image search
 BRAVE_FREE = 1000  # searches a month covered by Brave's $5 of free credit
 
@@ -65,7 +49,7 @@ class Costs:
         self.today: dict[str, dict[str, list]] = {}
         self.months: dict[str, dict[str, dict[str, list]]] = {}  # "2026-12" -> the same
         self.orders: dict[str, tuple] = {}  # FLUX address -> what was added for it
-        self.unpriced: set[str] = set()  # models with no price above
+        self.unpriced: set[str] = set()  # models with no known price
         if file is not None:
             self._load()
 
@@ -81,21 +65,21 @@ class Costs:
             written = usage.get("cache_creation_input_tokens") or 0
             reused = usage.get("cache_read_input_tokens") or 0
             plain = usage.get("input_tokens") or 0
-            prices = CLAUDE.get(model)
-            if prices is None:
+            price = prices.current.find(model, plain + written + reused)
+            if price is None:
                 self.unpriced.add(model)
-                log.error("Costs: no price for %s. Add it to costs.py", model)
-                prices = (0, 0)
-            if plain + written + reused > LONG_PROMPT:
-                prices = CLAUDE_LONG.get(model, prices)
-            tokens_in = plain + written * STORED + reused * REUSED.get(model, 0.1)
+                log.error("Costs: no price for %s", model)
+                price = prices.Price(0, 0, 0, 0)
             tokens_out = usage.get("output_tokens") or 0
             log.info("Tokens for %s: %d in, %d stored, %d reused, %d out",
                      command.get(), plain, written, reused, tokens_out)
-            self._add(name_of(model), (tokens_in * prices[0] + tokens_out * prices[1]) / 1e6)
+            self._add(name_of(model), (
+                plain * price.plain + written * price.stored + reused * price.reused
+                + tokens_out * price.out
+            ) / 1e6)
             searches = (usage.get("server_tool_use") or {}).get("web_search_requests") or 0
             if searches:
-                self._add("Web searches", searches * WEB_SEARCH, searches)
+                self._add("Web searches", searches * prices.current.search, searches)
         except Exception:
             log.exception("Costs: could not add a Claude answer")
 
@@ -150,8 +134,13 @@ class Costs:
 
     # Showing them
 
-    def report(self) -> str:
-        """What ?costs says."""
+    async def check(self) -> str:
+        """Get the latest prices, then say what ?costs says."""
+        latest = await prices.current.refresh()
+        return self.report(latest)
+
+    def report(self, latest: bool = True) -> str:
+        """What ?costs says. `latest` is whether the prices were just checked."""
         self._new_day()
         month = self.months.get(self.day[:7], {})
         services: dict[str, float] = {}
@@ -182,8 +171,13 @@ class Costs:
                 for name, dollars in top
             ))
         if self.unpriced:
-            lines.append(f"⚠️ Too low: `costs.py` has no price for {', '.join(sorted(self.unpriced))}.")
-        lines.append("-# An estimate from each service's own prices. Tax isn't included.")
+            lines.append(f"⚠️ Too low: I couldn't find a price for {', '.join(sorted(self.unpriced))}.")
+        if latest:
+            lines.append("-# Claude's prices were checked just now.")
+        else:
+            when = f"<t:{int(prices.current.checked)}:R>" if prices.current.checked else "January 2, 2027"
+            lines.append(f"-# I couldn't check Claude's prices just now. The last ones I have are from {when}.")
+        lines.append("-# Everything is counted at its price when it was used. Tax isn't included.")
         return "\n".join(lines)
 
     # Keeping them
@@ -254,3 +248,4 @@ tally = Costs()
 def start(file: Path) -> None:
     global tally
     tally = Costs(file)
+    prices.start(file.with_name("prices.json"))
