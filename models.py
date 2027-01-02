@@ -4,8 +4,8 @@
 To change one, edit its line below and restart. Every call uses this file.
 Prices are in dollars per million tokens (in / out), as of December 2026.
 Names need their version: "claude-sonnet" on its own isn't a model.
-When a new version comes out, update its name here once,
-and add its price to costs.py so ?costs can count it.
+When a new version comes out, update its name here once.
+?costs looks up its price by itself.
 """
 
 HAIKU = "claude-haiku-5-5"  # $0.10 / $0.50: fastest, for picking and sorting things
